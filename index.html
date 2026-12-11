@@ -2701,25 +2701,52 @@ const periodById = (g, pid) => pid ? oralPeriods(g).find(p => p.id === pid) || n
 const inPeriod = (l, P) => !P || ((!P.from || (l.date || '') >= P.from) && (!P.to || (l.date || '') <= P.to));
 const periodLessons = (g, pid) => { const P = periodById(g, pid); return oralOf(g).lessons.filter(l => inPeriod(l, P)); };
 const periodTxt = P => P ? `${P.name}${P.from || P.to ? ` (${P.from ? fmtDate(P.from).replace(/^\S+ /, '') : '…'} – ${P.to ? fmtDate(P.to).replace(/^\S+ /, '') : '…'})` : ''}` : 'alle Stunden';
-/* Zeiträume festlegen: je Zeile „Name | von | bis“ (Datum TT.MM.JJJJ) */
-async function editPeriods(g, done) {
-  const PS = oralPeriods(g), de = d => d ? d.split('-').reverse().join('.') : '';
-  let txt = PS.map(P => `${P.name} | ${de(P.from)} | ${de(P.to)}`).join('\n');
-  if (!txt) { const y = (db.years.find(y => y.groups.includes(g)) || {}).name || '', m = String(y).match(/(20\d\d)/), Y = m ? +m[1] : (new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear() - 1);
-    txt = `1. Halbjahr | 01.08.${Y} | 31.01.${Y + 1}\n2. Halbjahr | 01.02.${Y + 1} | 31.07.${Y + 1}`; }
-  const r = await dialog({ title: 'Zeiträume der mündlichen Bewertung', text: 'Je Zeile ein Zeitraum: <b>Name | von | bis</b> (Datum TT.MM.JJJJ). Stunden zählen zu einem Zeitraum, wenn ihr Datum darin liegt. Zeiträume dürfen sich überschneiden (z. B. Halbjahre und Quartale). Vorgeschlagen sind die Halbjahre des Schuljahres.',
-    fields: [{ label: 'Zeiträume', type: 'textarea', rows: 6, value: txt }], ok: 'Übernehmen', wide: true });
-  if (r == null) return;
-  const iso = t => { const m = String(t || '').trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/); if (!m) return ''; const Y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; return `${Y}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`; };
-  const out = [], bad = [];
-  r[0].split('\n').map(x => x.trim()).filter(Boolean).forEach(line => { const [n, f, t] = line.split('|').map(x => (x || '').trim());
-    const from = iso(f), to = iso(t); if (!n || (f && !from) || (t && !to) || (from && to && from > to)) { bad.push(line); return; }
-    const old = PS.find(P => P.name === n); out.push({ id: old ? old.id : uid(), name: n, from, to }); });
-  if (bad.length) { toast('Nicht verstanden (bitte „Name | TT.MM.JJJJ | TT.MM.JJJJ“): ' + bad.map(esc).join('; '), 'warn'); return; }
-  const gone = PS.filter(P => !out.some(o => o.id === P.id)), usedGone = gone.filter(P => cats(g).some(c => c.oralP === P.id));
-  if (usedGone.length && !await confirmDlg('Zeitraum entfernen', `Der Zeitraum ${usedGone.map(P => '„' + esc(P.name) + '“').join(', ')} wird in der Gesamtbewertung verwendet. Die betroffene Kategorie zählt danach den Ø aller Stunden.`, 'Trotzdem entfernen')) return;
-  usedGone.forEach(P => cats(g).filter(c => c.oralP === P.id).forEach(c => delete c.oralP));
-  oralOf(g).periods = out; save(); done && done();
+/* Zeiträume festlegen: Tabelle mit Name, Beginn und Ende je Zeitraum – beliebig viele */
+function editPeriods(g, done) {
+  const PS = oralPeriods(g);
+  const yName = (db.years.find(y => y.groups.includes(g)) || {}).name || '', ym = String(yName).match(/(20\d\d)/);
+  const Y = ym ? +ym[1] : (new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear() - 1);
+  const halb = () => [{ name: '1. Halbjahr', from: `${Y}-08-01`, to: `${Y + 1}-01-31` }, { name: '2. Halbjahr', from: `${Y + 1}-02-01`, to: `${Y + 1}-07-31` }];
+  const quart = () => [{ name: '1. Quartal', from: `${Y}-08-01`, to: `${Y}-10-31` }, { name: '2. Quartal', from: `${Y}-11-01`, to: `${Y + 1}-01-31` }, { name: '3. Quartal', from: `${Y + 1}-02-01`, to: `${Y + 1}-04-30` }, { name: '4. Quartal', from: `${Y + 1}-05-01`, to: `${Y + 1}-07-31` }];
+  let rows = PS.length ? PS.map(P => ({ ...P })) : halb().map(P => ({ id: uid(), ...P }));
+  const m = $('#modal'), box = $('.box', m);
+  const nLes = P => oralOf(g).lessons.filter(l => inPeriod(l, P)).length;
+  const draw = () => {
+    box.innerHTML = `<h3>Zeiträume der mündlichen Bewertung</h3>
+      <p class="hint" style="margin:-4px 0 10px">Beliebig viele Zeiträume mit eigenem Beginn und Ende, z. B. Halbjahre, Quartale oder Unterrichtsreihen. Eine Stunde zählt zu einem Zeitraum, wenn ihr Datum darin liegt; Zeiträume dürfen sich überschneiden.</p>
+      <table class="plain" style="width:100%"><thead><tr><th class="l">Bezeichnung</th><th class="l">Beginn</th><th class="l">Ende</th><th>Stunden</th><th></th></tr></thead><tbody>
+      ${rows.map((P, i) => `<tr><td class="l"><input type="text" data-pn="${i}" value="${esc(P.name)}" style="width:100%;min-width:160px;text-align:left"></td><td class="l"><input type="date" data-pf="${i}" value="${esc(P.from || '')}" style="width:160px;min-width:160px"></td><td class="l"><input type="date" data-pt="${i}" value="${esc(P.to || '')}" style="width:160px;min-width:160px"></td><td class="num">${nLes(P)}</td><td><button class="ghost danger" data-pd="${i}" title="Zeitraum entfernen">✕</button></td></tr>`).join('') || '<tr><td colspan="5" class="hint">Noch kein Zeitraum.</td></tr>'}
+      </tbody></table>
+      <div class="row" style="gap:6px;margin:10px 0 4px;flex-wrap:wrap"><button data-padd>+ Zeitraum</button><button data-pre="h" class="ghost">Halbjahre einsetzen</button><button data-pre="q" class="ghost">Quartale einsetzen</button></div>
+      <div class="pe-err" style="color:var(--err-ink);min-height:18px;font-size:13px"></div>
+      <div class="btns"><button data-x="cancel">Abbrechen</button><button data-x="ok" class="primary">Übernehmen</button></div>`;
+  };
+  const read = () => { $$('[data-pn]', box).forEach(i => rows[+i.dataset.pn].name = i.value.trim()); $$('[data-pf]', box).forEach(i => rows[+i.dataset.pf].from = i.value); $$('[data-pt]', box).forEach(i => rows[+i.dataset.pt].to = i.value); };
+  const close = () => { m.classList.remove('open'); box.classList.remove('wide'); document.removeEventListener('keydown', key, true); };
+  const key = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  draw(); box.classList.add('wide'); m.classList.add('open'); document.addEventListener('keydown', key, true);
+  box.onchange = e => { if (e.target.matches('[data-pf],[data-pt]')) { read(); draw(); } };
+  box.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.x === 'cancel') return close();
+    read();
+    if (b.dataset.pd != null) { rows.splice(+b.dataset.pd, 1); return draw(); }
+    if (b.hasAttribute('data-padd')) { const last = rows[rows.length - 1]; let from = '';
+      if (last && last.to) { const d = new Date(last.to + 'T12:00:00'); d.setDate(d.getDate() + 1); from = d.toISOString().slice(0, 10); }
+      rows.push({ id: uid(), name: `Zeitraum ${rows.length + 1}`, from, to: '' }); draw(); $$('[data-pn]', box).pop()?.select(); return; }
+    if (b.dataset.pre) { const add = (b.dataset.pre === 'h' ? halb() : quart()).filter(P => !rows.some(r => r.name === P.name)).map(P => ({ id: uid(), ...P })); rows.push(...add); return draw(); }
+    if (b.dataset.x === 'ok') {
+      const err = t => { $('.pe-err', box).textContent = t; };
+      if (rows.some(r => !r.name)) return err('Bitte jedem Zeitraum eine Bezeichnung geben.');
+      if (new Set(rows.map(r => r.name)).size < rows.length) return err('Zwei Zeiträume haben dieselbe Bezeichnung.');
+      const bad = rows.find(r => r.from && r.to && r.from > r.to); if (bad) return err(`„${bad.name}“: Das Ende liegt vor dem Beginn.`);
+      const gone = PS.filter(P => !rows.some(r => r.id === P.id)), usedGone = gone.filter(P => cats(g).some(c => c.oralP === P.id));
+      close();
+      if (usedGone.length && !await confirmDlg('Zeitraum entfernen', `${usedGone.map(P => '„' + esc(P.name) + '“').join(', ')} wird in der Gesamtbewertung verwendet. Die betroffene Kategorie zählt danach den Ø aller Stunden.`, 'Trotzdem entfernen')) return;
+      usedGone.forEach(P => cats(g).filter(c => c.oralP === P.id).forEach(c => delete c.oralP));
+      oralOf(g).periods = rows.map(r => ({ id: r.id || uid(), name: r.name, from: r.from || '', to: r.to || '' })); save(); done && done();
+    }
+  };
 }
 function oralStat(g, sid, pid) {
   const L = periodLessons(g, pid);
@@ -5954,7 +5981,7 @@ function renderHelp() {
       ${fig('seatprint', 'Ausdruck des Sitzplans mit der Bewertung einer Stunde und ihren Kommentaren (A4 quer).', 640)}
       <p><b>In die Gesamtbewertung übernehmen:</b> In der Übersicht steht am unteren Rand – beim Scrollen immer sichtbar – die Leiste zur Gesamtbewertung. Dort legt <b>„Als Kategorie in die Gesamtbewertung übernehmen“</b> die Kategorie <b>„Mündliche Mitarbeit“</b> an (🪑 Sitzplan). Ihr Wert für jede Person ist der Ø aller Bewertungen im Sitzplan in MSS-Punkten (für „Ø Note“ auf die Note gerundet). Sie verhält sich wie jede andere Kategorie: unter „Kategorien &amp; Gewichte“ umbenennen, Farbe wählen, <b>Gewicht</b> festlegen und – über „gehört zu“ oder per Ziehen – als <b>Unterkategorie</b> einordnen (z. B. in „Sonstige Leistungen“). Dort steht unter ihr die Zeile „Bewertungen im Sitzplan“ mit eigenem Gewicht; legt man zusätzlich Leistungsnachweise in diese Kategorie, werden sie damit gemittelt. In der Jahresübersicht erscheint eine Spalte „Sitzplan mündlich“ (mit Notenspiegel beim Überfahren), in der Einzelansicht eine Zeile mit Anzahl, Ø und Fehlzeiten. „nicht mehr berücksichtigen“ entfernt die Kategorie wieder – die Bewertungen im Sitzplan bleiben.</p>
       ${fig('oralov', 'Jahresübersicht mit der Kategorie „Mündliche Mitarbeit“ als Unterkategorie der Hausaufgabenüberprüfungen: Spalte „Sitzplan mündlich“ mit dem Ø der Bewertungen im Sitzplan.', 760)}      <h4>Zeiträume (z. B. Halbjahre)</h4>
-      <p>In der Ansicht <b>Übersicht</b> legt „Zeiträume festlegen …“ Zeiträume an – je Zeile <i>Name | von | bis</i>; vorgeschlagen sind die beiden Halbjahre des Schuljahres. Oben wählt „Zeitraum“, welche Stunden Tabelle und Ø zeigen. Unten lässt sich der Ø <b>je Zeitraum</b> als eigene Kategorie in die Gesamtbewertung übernehmen (z. B. „Mündliche Mitarbeit 1. Halbjahr“ und „… 2. Halbjahr“); unter Jahresübersicht › Kategorien &amp; Gewichte kann jede Sitzplan-Kategorie einem Zeitraum oder allen Stunden zugeordnet und in eine passende Kategorie (z. B. „1. Halbjahr“) gezogen werden.</p>`],
+      <p>In der Ansicht <b>Übersicht</b> legt „Zeiträume festlegen …“ beliebig viele Zeiträume mit Bezeichnung, <b>Beginn und Ende</b> an – z. B. Halbjahre, Quartale (beides per Knopf vorschlagbar) oder Unterrichtsreihen; je Zeitraum steht die Zahl der Stunden darin. Oben wählt „Zeitraum“, welche Stunden Tabelle und Ø zeigen. Unten lässt sich der Ø <b>je Zeitraum</b> als eigene Kategorie in die Gesamtbewertung übernehmen (z. B. „Mündliche Mitarbeit 1. Halbjahr“ und „… 2. Halbjahr“); unter Jahresübersicht › Kategorien &amp; Gewichte kann jede Sitzplan-Kategorie einem Zeitraum oder allen Stunden zugeordnet und in eine passende Kategorie (z. B. „1. Halbjahr“) gezogen werden.</p>`],
     ['dnd', 'Verschieben per Drag & Drop', `
       <div class="hcols">${fig('side', 'Seitenleiste: Kategorien mit farbigem Dreieck (ein-/ausklappen), Leistungsnachweise mit Punkt.', 220)}<div>
       <ul><li><b>Lerngruppen</b>: Kopf auf eine andere Lerngruppe ziehen (obere Hälfte = davor, untere = dahinter).</li>
@@ -6163,7 +6190,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '11.12.2026 · Zeiträume 2';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '11.12.2026 · Zeiträume 3';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
