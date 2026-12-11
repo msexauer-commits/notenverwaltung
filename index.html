@@ -12,6 +12,7 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Korrekturhilfe</title>
+<script>/* App-Sperre: Inhalt verbergen, bis entsperrt ist */ try { if (localStorage.getItem('korrekturhilfe.lock')) document.documentElement.classList.add('locked'); } catch (e) { }</script>
 <style>
 :root{
   --bg:#f4f5f2; --panel:#ffffff; --ink:#1d2421; --muted:#66706b; --line:#dfe3df; --line2:#eef0ed;
@@ -758,6 +759,16 @@ html{-webkit-text-size-adjust:100%}
 body{touch-action:manipulation}
 #remind{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:45;display:none;align-items:center;gap:10px;flex-wrap:wrap;max-width:min(680px,calc(100vw - 24px));background:#fff;border:1px solid var(--line);border-left:5px solid #f28c28;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.2);padding:10px 12px;font-size:13.5px;line-height:1.4}
 #remind.info{border-left-color:var(--acc)}
+html.locked #app,html.locked #toasts,html.locked #remind,html.locked #modal,html.locked #tip,html.locked #pmpal,html.locked #slider{visibility:hidden !important}
+#lockScr{position:fixed;inset:0;z-index:200;background:linear-gradient(160deg,#1f6f5c,#174f42);display:flex;align-items:center;justify-content:center;color:#fff;font:15px/1.4 system-ui,-apple-system,sans-serif}
+#lockScr .lb{width:min(360px,calc(100vw - 40px));display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+#lockScr .li{width:64px;height:64px;border-radius:16px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:34px}
+#lockScr h2{margin:0;font-size:22px}
+#lockScr button{width:100%;min-height:46px;font-size:16px;border-radius:10px;border:0;background:#fff;color:#1f6f5c;font-weight:700}
+#lockScr button.sec{background:transparent;color:#d6ebe4;font-weight:400;min-height:36px;font-size:14px}
+#lockScr input{width:100%;min-height:46px;font-size:17px;border-radius:10px;border:0;padding:0 14px;color:#1d2421;text-align:center}
+#lockScr .le{min-height:20px;color:#ffd6cc;font-size:14px}
+#lockScr form{width:100%;display:flex;flex-direction:column;gap:10px}
 body.ios #pPrint{display:none !important}
 #remind.on{display:flex}
 #remind .rt{flex:1 1 260px}
@@ -1464,7 +1475,7 @@ async function chooseDir(reason) {
 }
 async function writeHandle(h, blob) { const w = await h.createWritable(); await w.write(blob); await w.close(); }
 const dataBlob = () => new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' });
-function persistLocal() { try { localStorage.setItem(STORE_KEY, JSON.stringify(db)); localStorage.setItem(STORE_KEY + ':state', JSON.stringify({ dirty, fileName, changed: LAST_CHANGE, nChg: N_CHG })); } catch (e) { } }
+function persistLocal() { if (window.WIPING) return; try { localStorage.setItem(STORE_KEY, JSON.stringify(db)); localStorage.setItem(STORE_KEY + ':state', JSON.stringify({ dirty, fileName, changed: LAST_CHANGE, nChg: N_CHG })); } catch (e) { } }
 async function saveFile(asNew) {
   try {
     let bak = '';
@@ -1603,9 +1614,10 @@ async function editTeacher() {
 }
 async function storageMenu() {
   const c = await askChoice('Speichern & Sicherungen', CAN_SHARE ? iosStoreHtml() : `<b>Feste Datei, tägliche Sicherung:</b> Gespeichert wird immer in <span class="mono">${SAVE_NAME}</span> im Ordner dieser HTML-Datei:${monoBox(HTML_DIR)}${CAN_DIR && DIR ? `Zugriff erteilt für „<b>${esc(DIR.name)}</b>“. ` : CAN_DIR ? 'Der Zugriff wird beim ersten Speichern einmalig bestätigt. ' : '<b>Dieser Browser kann nicht in Ordner speichern</b> – es wird jeweils eine Datei in den Download-Ordner geladen (für Ordner und Tagessicherung Chrome oder Edge verwenden). '}Zusätzlich entsteht bei jedem Speichern im Unterordner „${BACKUP_DIR}“ eine Tagessicherung, z. B. <span class="mono">${backupName()}</span> – am selben Tag wird sie aktualisiert, an jedem neuen Tag entsteht eine weitere. Alte Sicherungen bei Bedarf von Hand löschen.<br><br>Zum Wiederherstellen „Öffnen … → Andere Datei / Sicherung“ wählen. Zwischen dem Speichern merkt sich der Browser alle Eingaben automatisch; Strg+S speichert in die Datei.`,
-    [['close', 'Schließen'], ['teacher', 'Lehrkraft (Name, Kürzel) …'], ...(CAN_DIR ? [['dir', 'Ordnerzugriff neu bestätigen …']] : []), ['copy', 'Kopie herunterladen'], ['clear', 'Browser-Zwischenspeicher leeren …', 'danger']]);
+    [['close', 'Schließen'], ['lock', lockCfg() ? 'App-Sperre (an) …' : 'App-Sperre einrichten …'], ['teacher', 'Lehrkraft (Name, Kürzel) …'], ...(CAN_DIR ? [['dir', 'Ordnerzugriff neu bestätigen …']] : []), ['copy', 'Kopie herunterladen'], ['clear', 'Browser-Zwischenspeicher leeren …', 'danger']]);
   if (c === 'dir') saveFile(true);
   if (c === 'teacher') return editTeacher();
+  if (c === 'lock') return lockMenu();
   if (c === 'clear') {
     const c2 = await askChoice('Browser-Zwischenspeicher leeren', `Alle Daten der Korrekturhilfe werden aus <b>diesem Browser</b> entfernt (Eingaben, Ansichtseinstellungen, gemerkter Ordnerzugriff).${dirty ? '<br><br><b style="color:var(--err-ink)">Achtung: Es gibt ungespeicherte Änderungen – diese gehen verloren.</b>' : ''}<br><br>Die Datei <span class="mono">${SAVE_NAME}</span> im Ordner und die Tagessicherungen bleiben erhalten und können mit „Öffnen …“ wieder geladen werden.`,
       [['cancel', 'Abbrechen'], ...(dirty ? [['save', 'Erst speichern', 'pri']] : []), ['ok', 'Zwischenspeicher leeren', 'danger']]);
@@ -1624,7 +1636,7 @@ function iosStoreHtml() {
   return `<b>Auf dem ${DEVICE_KIND}</b> merkt sich die Korrekturhilfe jede Eingabe sofort im Speicher dieser Web-App – auch nach dem Schließen oder einem Neustart ist alles wieder da.${STANDALONE ? '' : `<br><br><b style="color:var(--err-ink)">Achtung: Die Korrekturhilfe läuft gerade in einem normalen Safari-Tab.</b> Safari löscht die Daten einer Seite, die etwa sieben Tage nicht genutzt wurde. Bitte über Teilen › „Zum Home-Bildschirm“ als Web-App einrichten und immer über das Symbol starten. Der Tab und die Web-App haben getrennte Speicher.`}
     <br><br><b>Sichern:</b> „Speichern“ öffnet das Teilen-Menü. Dort <b>„In Dateien sichern“</b> wählen, den Ordner wählen (z. B. iCloud Drive oder OneDrive, am besten derselbe Ordner wie am PC) und die vorhandene Datei <span class="mono">${SAVE_NAME}</span> <b>ersetzen</b>. „Öffnen …“ lädt eine Datei wieder.
     <br><br><b>PC und ${DEVICE_KIND} abwechselnd:</b> vor dem Wechsel speichern, auf dem anderen Gerät zuerst öffnen. Beim Öffnen warnt die Korrekturhilfe, wenn der Stand auf dem Gerät neuer ist als die Datei.
-    <table class="plain" style="margin-top:10px;font-size:13px"><tr><td class="l">Zuletzt gesichert</td><td class="l"><b>${w(db.lastSaved)}</b></td></tr><tr><td class="l">Zuletzt geändert</td><td class="l"><b>${w(LAST_CHANGE)}</b></td></tr><tr><td class="l">Version der Korrekturhilfe</td><td class="l"><b>${APP_VER}</b></td></tr><tr><td class="l">Dauerhafter Speicher</td><td class="l"><b>${PERSIST === true ? 'zugesagt' : PERSIST === false ? 'nicht zugesagt (Daten regelmäßig sichern)' : 'unbekannt'}</b></td></tr></table>`;
+    <table class="plain" style="margin-top:10px;font-size:13px"><tr><td class="l">Zuletzt gesichert</td><td class="l"><b>${w(db.lastSaved)}</b></td></tr><tr><td class="l">Zuletzt geändert</td><td class="l"><b>${w(LAST_CHANGE)}</b></td></tr><tr><td class="l">App-Sperre</td><td class="l"><b>${lockCfg() ? 'an' + (lockCfg().cred ? ' (Face ID / Touch ID und Passwort)' : ' (Passwort)') : 'aus'}</b></td></tr><tr><td class="l">Version der Korrekturhilfe</td><td class="l"><b>${APP_VER}</b></td></tr><tr><td class="l">Dauerhafter Speicher</td><td class="l"><b>${PERSIST === true ? 'zugesagt' : PERSIST === false ? 'nicht zugesagt (Daten regelmäßig sichern)' : 'unbekannt'}</b></td></tr></table>`;
 }
 
 /* ============================================================
@@ -5652,6 +5664,7 @@ function renderHelp() {
       <li>Notenspiegel und Punkteverteilung: <b>Spaltenkopf antippen</b> (erneut antippen schließt). Kommentare einer Zelle erscheinen beim Antippen der Zelle.</li>
       <li>Sitzplan bearbeiten: <b>Namen antippen, dann den Platz antippen</b> (besetzt = tauschen, Liste „Ohne Platz“ = Platz frei). Plätze am Griff ✥ verschieben.</li>
       <li>Bewerten im Sitzplan: linker Rand, Mitte, rechter Rand antippen wie mit der Maus; <b>f</b>, <b>×</b> und das Kommentar-Symbol sind immer sichtbar.</li>
+      <li><b>App-Sperre</b> (⚙ › App-Sperre einrichten): Beim Öffnen und nach einer wählbaren Pause muss die Korrekturhilfe mit <b>Face ID / Touch ID</b> oder dem <b>Passwort</b> entsperrt werden. In der App-Übersicht sind die Daten verborgen. Passwort vergessen: nur Zurücksetzen (alle Daten auf dem Gerät werden gelöscht, danach die gesicherte Datei öffnen).</li>
       <li>Mit angeschlossener Tastatur gelten die Tastenkürzel mit <kbd>⌘</kbd> statt <kbd>Strg</kbd>.</li>
       <li><b>Drucken = PDF:</b> Auf dem iPad erzeugen alle Drucken-Schaltflächen direkt eine <b>PDF-Datei</b> (A4). Danach unten <b>„PDF sichern …“</b> antippen und im Teilen-Menü „In Dateien sichern“ oder „Drucken“ wählen.</li></ul>`],
     ['privacy', 'Datenschutz, Browser & Zwischenspeicher', `
@@ -5875,6 +5888,7 @@ function renderHelp() {
       <h4>Version vom 11.12.2026 (iPad)</h4>
       <ul><li><b>iPad als Web-App</b> vom Home-Bildschirm: Speichern über das Teilen-Menü („In Dateien sichern“), Öffnen aus der Dateien-App, dauerhafter Speicher.</li>
       <li><b>Erinnerung</b> an die Sicherung; <b>Warnung beim Öffnen</b>, wenn Gerät und Datei unterschiedlich aktuell sind; Hinweis nach längerer Pause.</li>
+      <li><b>App-Sperre</b> mit Face ID / Touch ID oder Passwort (⚙).</li>
       <li>Punktefeld lange drücken öffnet einen senkrechten Regler; Tab springt zum nächsten Punktefeld; Drucken erzeugt auf dem iPad direkt eine PDF-Datei; breitere Eingabefelder.</li>
       <li>Bedienung mit Finger und Stift: Hinweise durch langes Drücken, Notenspiegel durch Antippen, Sitzplan per Antippen statt Ziehen, größere Tippflächen.</li></ul>
       <h4>Version vom 11.12.2026</h4>
@@ -6051,7 +6065,7 @@ window.addEventListener('beforeunload', onLeave);
    iPad / iPhone (Web-App vom Home-Bildschirm)
    ============================================================ */
 var SEAT_PICK = null, CTL_SEAT = null;
-var APP_VER = '11.12.2026 · PDF';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '11.12.2026 · Sperre';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
@@ -6198,7 +6212,103 @@ function checkResume(since) {
     [['ok', 'Stand passt'], ['open', 'Öffnen …', 1]]);
 }
 
+
+/* ============================================================
+   App-Sperre: beim Öffnen und nach einer Pause mit Face ID / Touch ID oder Passwort entsperren.
+   Das Passwort wird nur als Prüfwert gespeichert (PBKDF2), nie im Klartext. Die Sperre schützt die
+   Anzeige; die eigentliche Sicherung der Daten ist der Gerätecode des iPads.
+   ============================================================ */
+const LOCK_KEY = 'korrekturhilfe.lock';
+let LOCK_HIDDEN_AT = 0, UNLOCKED = false;
+function lockCfg() { try { return JSON.parse(localStorage.getItem(LOCK_KEY)) || null; } catch (e) { return null; } }
+function lockSave(c) { try { if (c) localStorage.setItem(LOCK_KEY, JSON.stringify(c)); else localStorage.removeItem(LOCK_KEY); } catch (e) { } }
+const b64 = u8 => btoa(String.fromCharCode(...new Uint8Array(u8)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+async function pwHash(pw, salt, iter) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, k, 256));
+}
+async function bioAvailable() {
+  try { return window.isSecureContext && location.protocol !== 'file:' && !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch (e) { return false; }
+}
+async function bioCreate() {
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: rnd(32), rp: { name: 'Korrekturhilfe', id: location.hostname },
+    user: { id: rnd(16), name: 'Korrekturhilfe', displayName: 'Korrekturhilfe' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+    timeout: 60000, attestation: 'none' } });
+  return b64(cred.rawId);
+}
+async function bioCheck(id) {
+  const a = await navigator.credentials.get({ publicKey: { challenge: rnd(32), rpId: location.hostname, allowCredentials: [{ type: 'public-key', id: unb64(id) }], userVerification: 'required', timeout: 60000 } });
+  const ad = new Uint8Array(a.response.authenticatorData);
+  return !!(ad[32] & 0x04);   // Benutzer bestätigt (Face ID, Touch ID oder Gerätecode)
+}
+function lockNow() {
+  const c = lockCfg(); if (!c) return;
+  UNLOCKED = false; document.documentElement.classList.add('locked');
+  if ($('#lockScr')) return;
+  const L = document.createElement('div'); L.id = 'lockScr';
+  L.innerHTML = `<div class="lb"><div class="li">🔒</div><h2>Korrekturhilfe gesperrt</h2>
+    ${c.cred ? '<button type="button" id="lkBio">Mit Face ID / Touch ID entsperren</button>' : ''}
+    <form id="lkForm" autocomplete="off"><input type="password" id="lkPw" placeholder="Passwort" autocomplete="current-password" enterkeyhint="go"><button type="submit">Entsperren</button></form>
+    <div class="le" id="lkErr"></div><button type="button" class="sec" id="lkForgot">Passwort vergessen …</button></div>`;
+  document.body.appendChild(L);
+  const err = t => { $('#lkErr').textContent = t || ''; };
+  if ($('#lkBio')) $('#lkBio').onclick = async () => { err(''); try { if (await bioCheck(c.cred)) unlock(); else err('Nicht bestätigt.'); } catch (e) { err(e && e.name === 'NotAllowedError' ? 'Abgebrochen – bitte erneut versuchen oder das Passwort verwenden.' : 'Face ID / Touch ID nicht verfügbar – bitte das Passwort verwenden.'); } };
+  $('#lkForm').onsubmit = async e => { e.preventDefault(); const pw = $('#lkPw').value; if (!pw) return;
+    try { if (await pwHash(pw, unb64(c.salt), c.iter) === c.hash) unlock(); else { err('Falsches Passwort.'); $('#lkPw').select(); } } catch (x) { err('Prüfung nicht möglich: ' + (x.message || x)); } };
+  $('#lkForgot').onclick = () => {
+    if (!confirm('Ohne Passwort lässt sich die Korrekturhilfe nur zurücksetzen:\n\nALLE Daten auf diesem Gerät werden gelöscht. Danach kann eine gesicherte Datei mit „Öffnen …“ wieder geladen werden.\n\nJetzt alle Daten auf diesem Gerät löschen?')) return;
+    window.WIPING = true;
+    try { Object.keys(localStorage).filter(k => k.startsWith('korrekturhilfe') || k.startsWith('kh_')).forEach(k => localStorage.removeItem(k)); } catch (x) { }
+    try { indexedDB.deleteDatabase('korrekturhilfe'); } catch (x) { }
+    window.removeEventListener('beforeunload', onLeave); window.removeEventListener('pagehide', flushLocal); location.reload(); };
+  if (!c.cred) setTimeout(() => $('#lkPw')?.focus(), 100);
+}
+function unlock() { UNLOCKED = true; $('#lockScr')?.remove(); document.documentElement.classList.remove('locked'); setTimeout(() => { fitGrid?.(); stickyHeads?.(); }, 0); }
+/* Während gesperrt: keine Tastenkürzel an die Korrekturhilfe */
+document.addEventListener('keydown', e => { if (lockCfg() && !UNLOCKED && !(e.target.closest && e.target.closest('#lockScr'))) { e.stopImmediatePropagation(); } }, true);
+/* Beim Wechsel in den Hintergrund sofort verbergen (das Bild in der App-Übersicht zeigt keine Noten);
+   nach der eingestellten Pause beim Zurückkehren entsperren lassen */
+document.addEventListener('visibilitychange', () => {
+  const c = lockCfg(); if (!c || !UNLOCKED) return;
+  if (document.visibilityState === 'hidden') { LOCK_HIDDEN_AT = Date.now(); document.documentElement.classList.add('locked'); }
+  else if (Date.now() - LOCK_HIDDEN_AT >= (c.after ?? 5) * 60e3) lockNow();
+  else document.documentElement.classList.remove('locked');
+});
+async function lockMenu() {
+  const c = lockCfg(), bio = await bioAvailable();
+  if (!c) {
+    const r = await dialog({ title: 'App-Sperre einrichten', text: `Beim Öffnen der Korrekturhilfe und nach einer Pause muss sie entsperrt werden${bio ? ' – mit Face ID bzw. Touch ID oder dem Passwort' : ' – mit einem Passwort'}. Das Passwort wird gebraucht, falls ${bio ? 'Face ID / Touch ID nicht klappt' : 'jemand anderes das Gerät nutzt'}. <b>Ohne Passwort kommt man nur noch durch Löschen aller Daten auf diesem Gerät wieder hinein</b> – vorher sichern!`,
+      fields: [{ label: 'Passwort (mindestens 4 Zeichen)', type: 'password', value: '' }, { label: 'Passwort wiederholen', type: 'password', value: '' },
+        { label: 'Sperren nach einer Pause von', type: 'select', value: '5', options: [{ value: '0', label: 'sofort' }, { value: '1', label: '1 Minute' }, { value: '5', label: '5 Minuten' }, { value: '15', label: '15 Minuten' }, { value: '60', label: '1 Stunde' }] },
+        ...(bio ? [{ label: '', type: 'checkbox', value: true, text: 'zusätzlich Face ID / Touch ID verwenden' }] : [])], ok: 'Sperre einrichten' });
+    if (!r) return;
+    if (r[0].length < 4) return toast('Das Passwort muss mindestens 4 Zeichen haben.', 'warn');
+    if (r[0] !== r[1]) return toast('Die beiden Passwörter stimmen nicht überein.', 'warn');
+    let cred = null;
+    if (bio && r[3]) { try { cred = await bioCreate(); } catch (e) { toast('Face ID / Touch ID konnte nicht eingerichtet werden – die Sperre gilt mit Passwort.', 'warn'); } }
+    const salt = rnd(16), iter = 150000;
+    lockSave({ hash: await pwHash(r[0], salt, iter), salt: b64(salt), iter, cred, after: +r[2] });
+    UNLOCKED = true; toast(`App-Sperre eingerichtet${cred ? ' (Face ID / Touch ID und Passwort)' : ' (Passwort)'}.`); return;
+  }
+  const ch = await askChoice('App-Sperre', `Die Korrekturhilfe ist gesperrt beim Öffnen und nach einer Pause von <b>${c.after ? c.after + ' Minute(n)' : '0 Minuten (sofort)'}</b>. Entsperren mit ${c.cred ? '<b>Face ID / Touch ID</b> oder ' : ''}<b>Passwort</b>.<br><br><span class="hint">Die Sperre verbirgt die Daten in der App. Den eigentlichen Schutz bietet der Gerätecode des iPads – er sollte immer eingeschaltet sein.</span>`,
+    [['close', 'Schließen'], ['now', 'Jetzt sperren'], ['pw', 'Passwort ändern …'], ...(bio ? [['bio', c.cred ? 'Face ID / Touch ID entfernen' : 'Face ID / Touch ID hinzufügen']] : []), ['after', 'Pause ändern …'], ['off', 'Sperre ausschalten', 'danger']]);
+  if (ch === 'now') return lockNow();
+  if (ch === 'off') { if (await confirmDlg('Sperre ausschalten', 'App-Sperre wirklich ausschalten? Die Korrekturhilfe öffnet sich dann ohne Face ID / Touch ID oder Passwort.', 'Ausschalten')) { lockSave(null); toast('App-Sperre ausgeschaltet.'); } return; }
+  if (ch === 'bio') { if (c.cred) { c.cred = null; lockSave(c); toast('Face ID / Touch ID entfernt – Entsperren mit Passwort.'); } else { try { c.cred = await bioCreate(); lockSave(c); toast('Face ID / Touch ID hinzugefügt.'); } catch (e) { toast('Face ID / Touch ID konnte nicht eingerichtet werden.', 'warn'); } } return; }
+  if (ch === 'after') { const r = await dialog({ title: 'Sperren nach einer Pause von', fields: [{ label: 'Pause', type: 'select', value: String(c.after ?? 5), options: [{ value: '0', label: 'sofort' }, { value: '1', label: '1 Minute' }, { value: '5', label: '5 Minuten' }, { value: '15', label: '15 Minuten' }, { value: '60', label: '1 Stunde' }] }], ok: 'Übernehmen' }); if (r) { c.after = +r[0]; lockSave(c); } return; }
+  if (ch === 'pw') { const r = await dialog({ title: 'Passwort ändern', fields: [{ label: 'Bisheriges Passwort', type: 'password', value: '' }, { label: 'Neues Passwort (mindestens 4 Zeichen)', type: 'password', value: '' }, { label: 'Neues Passwort wiederholen', type: 'password', value: '' }], ok: 'Ändern' });
+    if (!r) return; if (await pwHash(r[0], unb64(c.salt), c.iter) !== c.hash) return toast('Das bisherige Passwort stimmt nicht.', 'warn');
+    if (r[1].length < 4 || r[1] !== r[2]) return toast('Das neue Passwort ist zu kurz oder die Wiederholung stimmt nicht.', 'warn');
+    const salt = rnd(16); c.salt = b64(salt); c.hash = await pwHash(r[1], salt, c.iter); lockSave(c); toast('Passwort geändert.'); }
+}
+
 load(); undoReset(); render(); loadDir();
+if (lockCfg()) lockNow(); else UNLOCKED = true;
 /* Start: dauerhaften Speicher erbitten (iPadOS räumt dann bei wenig Platz keine Daten der Web-App auf), Texte anpassen, Hinweise prüfen */
 (async () => { try { if (navigator.storage && navigator.storage.persist) PERSIST = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch (e) { } })();
 /* iPad: alle Drucken-Schaltflächen heißen „Als PDF speichern“ */
