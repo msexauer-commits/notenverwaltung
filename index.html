@@ -4498,7 +4498,7 @@ function pdfBusy(on, txt) {
   let o = $('#pdfBusy');
   if (!on) { if (o) o.remove(); return; }
   if (!o) { o = document.createElement('div'); o.id = 'pdfBusy'; document.body.appendChild(o); }
-  o.innerHTML = `<div><b>PDF wird erstellt …</b><span>${esc(txt || '')}</span></div>`;
+  o.innerHTML = `<div><b>PDF wird erstellt …</b><span>${esc(txt || '')}</span><span>Das dauert einige Sekunden.</span></div>`;
 }
 async function makePdf(name) {
   if (!window.htmlToImage) { toast('Die PDF-Erstellung ist in dieser Datei nicht verfügbar.', 'bad'); return; }
@@ -5699,13 +5699,13 @@ function renderHelp() {
       <h4>Bedienung mit Finger und Stift</h4>
       <ul><li><b>Lange drücken</b> auf eine Schaltfläche zeigt den Hinweis, der am PC beim Überfahren mit der Maus erscheint.</li>
       <li><b>Punktefeld lange drücken</b>: Es erscheint ein senkrechter Regler. Finger nach oben = mehr Punkte, nach unten = weniger (in halben Punkten, 0 bis Höchstpunktzahl); Loslassen übernimmt den Wert.</li>
-      <li><b>Tab</b> springt zum nächsten Punktefeld nach rechts, am Zeilenende in die nächste Zeile; Umschalt+Tab zurück.</li>
+      <li><b>Externe Tastatur:</b> Auf dem iPad wechselt man mit <kbd>Alt</kbd>+<kbd>Tab</kbd> zum nächsten Feld (<kbd>Alt</kbd>+<kbd>⇧</kbd>+<kbd>Tab</kbd> zurück) – Safari gibt die Tab-Taste allein nicht an die Korrekturhilfe weiter. Enter bzw. ↓ springt zur nächsten Person, → am Feldende zur nächsten Aufgabe.</li>
       <li>Notenspiegel und Punkteverteilung: <b>Spaltenkopf antippen</b> (erneut antippen schließt). Kommentare einer Zelle erscheinen beim Antippen der Zelle.</li>
       <li>Sitzplan bearbeiten: <b>Namen antippen, dann den Platz antippen</b> (besetzt = tauschen, Liste „Ohne Platz“ = Platz frei). Plätze am Griff ✥ verschieben.</li>
       <li>Bewerten im Sitzplan: linker Rand, Mitte, rechter Rand antippen wie mit der Maus; <b>f</b>, <b>×</b> und das Kommentar-Symbol sind immer sichtbar.</li>
       <li><b>App-Sperre</b> (Schloss oben in der Titelleiste bzw. ⚙ › App-Sperre einrichten; das Schloss sperrt danach sofort): Beim Öffnen und nach einer wählbaren Pause muss die Korrekturhilfe mit <b>Face ID / Touch ID</b> oder dem <b>Passwort</b> entsperrt werden. In der App-Übersicht sind die Daten verborgen. Passwort vergessen: nur Zurücksetzen (alle Daten auf dem Gerät werden gelöscht, danach die gesicherte Datei öffnen).</li>
       <li>Mit angeschlossener Tastatur gelten die Tastenkürzel mit <kbd>⌘</kbd> statt <kbd>Strg</kbd>.</li>
-      <li><b>Drucken = PDF:</b> Auf dem iPad erzeugen alle Drucken-Schaltflächen direkt eine <b>PDF-Datei</b> (A4). Danach unten <b>„PDF sichern …“</b> antippen und im Teilen-Menü „In Dateien sichern“ oder „Drucken“ wählen.</li></ul>`],
+      <li><b>Drucken = PDF:</b> Auf dem iPad erzeugen alle Drucken-Schaltflächen direkt eine <b>PDF-Datei</b> (A4). Das Erstellen dauert <b>einige Sekunden</b> – bei vielen Rückmeldezetteln auch länger; der Fortschritt wird angezeigt. Danach unten <b>„PDF sichern …“</b> antippen und im Teilen-Menü „In Dateien sichern“ oder „Drucken“ wählen.</li></ul>`],
     ['privacy', 'Datenschutz, Browser & Zwischenspeicher', `
       <h4>Alle Daten bleiben auf deinem Rechner</h4>
       <ul><li>Die Korrekturhilfe arbeitet <b>vollständig lokal</b>: Es werden <b>keine Daten ins Internet übertragen</b>, es gibt keinen Server und kein Benutzerkonto. Das Tool funktioniert auch ganz ohne Internetverbindung.</li>
@@ -5921,7 +5921,7 @@ function renderHelp() {
       <tr><td class="l"><kbd>Strg</kbd>+<kbd>K</kbd></td><td class="l">Kommentar zum aktuellen Feld öffnen (Aufgabe, Kriterium bzw. Bereich; im Feld der Gesamtnote der Gesamtkommentar)</td></tr>
       <tr><td class="l"><kbd>Strg</kbd>+<kbd>Enter</kbd></td><td class="l">Kommentar speichern und schließen</td></tr>
       <tr><td class="l"><kbd>Esc</kbd></td><td class="l">Dialog schließen</td></tr></tbody></table>
-      <p class="hint">Am Mac statt <kbd>Strg</kbd> die Befehlstaste <kbd>⌘</kbd> verwenden, z. B. <kbd>⌘</kbd>+<kbd>K</kbd> und <kbd>⌘</kbd>+<kbd>Enter</kbd>.</p>`],
+      <p class="hint">Am Mac statt <kbd>Strg</kbd> die Befehlstaste <kbd>⌘</kbd> verwenden, z. B. <kbd>⌘</kbd>+<kbd>K</kbd> und <kbd>⌘</kbd>+<kbd>Enter</kbd>. Auf dem iPad mit externer Tastatur ebenfalls <kbd>⌘</kbd> statt <kbd>Strg</kbd>, und zum nächsten Feld <kbd>Alt</kbd>+<kbd>Tab</kbd> statt <kbd>Tab</kbd>.</p>`],
     ['versions', 'Versionen', `
       <p>Hier sind die Änderungen der einzelnen Versionen festgehalten, die neueste zuerst. Die eigenen Daten (Datei <span class="mono">Korrekturhilfe_Daten.json</span>) funktionieren mit jeder neueren Version weiter.</p>
       <h4>Version vom 11.12.2026 (iPad)</h4>
@@ -5930,7 +5930,7 @@ function renderHelp() {
       <li><b>App-Sperre</b> mit Face ID / Touch ID oder Passwort; Schloss in der Titelleiste sperrt sofort.</li>
       <li><b>Verschlüsselte Sicherung</b> mit Sicherungspasswort (mindestens 6 Zeichen, Buchstaben und Ziffern).</li>
       <li>Am PC bleiben Eingabefelder schmal, ohne Schieberegler; im Sitzplan werden Namen wie gewohnt gezogen.</li>
-      <li>Punktefeld lange drücken öffnet einen senkrechten Regler; Tab springt zum nächsten Punktefeld; Drucken erzeugt auf dem iPad direkt eine PDF-Datei; breitere Eingabefelder.</li>
+      <li>Punktefeld lange drücken öffnet einen senkrechten Regler; auf dem iPad mit Tastatur Alt+Tab zum nächsten Feld; Drucken erzeugt auf dem iPad direkt eine PDF-Datei (dauert einige Sekunden); breitere Eingabefelder.</li>
       <li>Bedienung mit Finger und Stift: Hinweise durch langes Drücken, Notenspiegel durch Antippen, Sitzplan per Antippen statt Ziehen, größere Tippflächen.</li></ul>
       <h4>Version vom 11.12.2026</h4>
       <ul><li>Sitzplan: Das <b>Datum der Stunde</b> (beim Bewerten, mit Thema) bzw. der Checkliste steht immer oben links in der Ecke – auch im Ausdruck.</li>

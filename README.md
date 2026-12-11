@@ -161,15 +161,17 @@ Außerdem löscht Safari in normalen Tabs die Daten nach etwa sieben Tagen ohne 
   - halbe Punkte von 0 bis zur Höchstpunktzahl
   - Loslassen übernimmt den Wert
 - Die Eingabefelder sind auf dem iPad doppelt so breit.
-- **Tab** springt zum nächsten Punktefeld, **Umschalt+Tab** zurück.
+- **Externe Tastatur:** Zum nächsten Feld geht es mit **Alt+Tab** (zurück mit **Alt+Umschalt+Tab**).
+  Safari gibt die Tab-Taste allein nicht an die Korrekturhilfe weiter.
 - **Lange drücken** auf eine Schaltfläche zeigt ihren Hinweistext.
 - **Spaltenkopf antippen** zeigt den Notenspiegel bzw. die Punkteverteilung.
 - **Sitzplan:** erst den Namen antippen, dann den Platz.
 
 Am PC bleibt die gewohnte Bedienung: schmale Eingabefelder, kein Schieberegler, im Sitzplan
 werden die Namen gezogen.
-- **Als PDF speichern:** Nach der Erstellung unten „PDF sichern …“ antippen, dann im
-  Teilen-Menü „In Dateien sichern“ oder „Drucken“ wählen.
+- **Als PDF speichern:** Das Erstellen der PDF-Datei dauert **einige Sekunden**, bei vielen
+  Rückmeldezetteln auch länger. Der Fortschritt wird angezeigt. Danach unten „PDF sichern …“
+  antippen und im Teilen-Menü „In Dateien sichern“ oder „Drucken“ wählen.
 
 ### App-Sperre
 Über das **Schloss oben in der Titelleiste** (oder **⚙ › App-Sperre einrichten**) lässt sich festlegen, dass die Korrekturhilfe beim
@@ -200,7 +202,8 @@ Es gibt **keine automatische Synchronisierung**. Deshalb gilt eine feste Regel:
 
 ## Tastenkürzel
 
-Am Mac bzw. iPad mit Tastatur gilt **⌘** statt **Strg**.
+Am Mac bzw. iPad mit Tastatur gilt **⌘** statt **Strg**. Auf dem iPad mit externer Tastatur gilt
+zusätzlich **Alt+Tab** statt **Tab**.
 
 | Taste | Wirkung |
 |---|---|
