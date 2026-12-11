@@ -764,6 +764,13 @@ body{touch-action:manipulation}
 .seatnm.picked,.seatnm.chip.picked{outline:3px solid #f28c28;outline-offset:1px;border-radius:4px;background:#fff4e5}
 .seat2.pickt{outline:2px dashed #f28c28;outline-offset:-2px}
 .seatlist.pickt{outline:2px dashed #f28c28}
+#slider{position:fixed;z-index:80;width:90px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);pointer-events:none;-webkit-user-select:none;user-select:none}
+#slider .slh{font-size:11px;color:var(--muted)}
+#slider .slt{position:relative;width:14px;border-radius:7px;background:#e6ebe8}
+#slider .slf{position:absolute;left:0;right:0;bottom:0;border-radius:7px;background:var(--acc)}
+#slider .slk{position:absolute;left:50%;width:30px;height:30px;margin:0 0 -15px -15px;border-radius:50%;background:#fff;border:3px solid var(--acc);box-shadow:0 2px 6px rgba(0,0,0,.25)}
+#slider .slv{font-size:22px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}
+td.slon{outline:3px solid var(--acc);outline-offset:-3px}
 @media (hover:none) and (pointer:coarse){
   button,.nav-item,.cathead,.grp-head,.chip,th,.seat2,.vtabs,.edh,.sz,.hrow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   header button{min-height:34px}
@@ -780,6 +787,7 @@ body{touch-action:manipulation}
   th .ovtog.ovh{opacity:.6}
   .ovtog{min-height:0;padding:2px 5px}
   #pmpal button{min-width:44px;min-height:40px;font-size:16px}
+  table.grid input.sc,#kgrid input.kp{-webkit-touch-callout:none}
   /* Sitzplan */
   .seatctl,.seat2:hover .seatctl{display:none}
   .seat2.ctlon .seatctl,.seat2.ctlon:hover .seatctl{display:flex}
@@ -3849,6 +3857,16 @@ document.addEventListener('keydown', e => {
   const nx = $(`#grid input.sc[data-r="${nr}"][data-c="${nc}"]`);
   if (nx) { e.preventDefault(); nx.focus(); nx.select(); }
 });
+/* Tabulator: nächstes Punktefeld nach rechts, am Zeilenende weiter in der nächsten Zeile (Umschalt+Tab zurück).
+   Auch für das iPad mit Tastatur, wo Safari Tab sonst nicht zum nächsten Feld bringt. */
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const inp = e.target; if (!inp.matches || !inp.matches('#grid input.sc, #kgrid input.kin')) return;
+  const all = $$(inp.matches('#grid *') ? '#grid input.sc' : '#kgrid input.kin').filter(x => !x.disabled && x.offsetParent);
+  const i = all.indexOf(inp), nx = all[i + (e.shiftKey ? -1 : 1)];
+  if (!nx) return;
+  e.preventDefault(); nx.focus(); nx.select?.(); if (nx.closest('.gridwrap') && typeof keepCellVisible === 'function') keepCellVisible(nx);
+}, true);
 /* Auswahlleiste ++ / + / o / − / −− für die Skala: erscheint unter dem aktiven Feld */
 const pmPal = (() => {
   const d = document.createElement('div'); d.id = 'pmpal';
@@ -4377,9 +4395,39 @@ function printAs(name, asPdf) {
   const back = () => { document.title = old; window.removeEventListener('afterprint', back); };
   window.addEventListener('afterprint', back);
   if (asPdf) {
-    askChoice('Als PDF speichern', `Im folgenden Druckfenster als <b>Ziel bzw. Drucker „Als PDF speichern“</b> (Chrome, Edge) bzw. „Microsoft Print to PDF“ wählen und auf <b>Speichern</b> klicken.<br><br>Vorgeschlagener Dateiname: <span class="mono">${esc(fileSafe(name))}.pdf</span><br><br><span class="hint">Für farbige Balken „Hintergrundgrafiken“ aktivieren; Ränder: „Keine“ bzw. „Standard“.</span>`, [['cancel', 'Abbrechen'], ['ok', 'Weiter zum Speichern …', 'pri']])
-      .then(c => { if (c === 'ok') setTimeout(() => window.print(), 50); else back(); });
-  } else window.print();
+    askChoice('Als PDF speichern', IS_IOS ? `Im folgenden Druckfenster die <b>Vorschau mit zwei Fingern aufziehen</b>. Es öffnet sich ein PDF – oben über Teilen › <b>„In Dateien sichern“</b> speichern.<br><br>Vorgeschlagener Dateiname: <span class="mono">${esc(fileSafe(name))}.pdf</span>` : `Im folgenden Druckfenster als <b>Ziel bzw. Drucker „Als PDF speichern“</b> (Chrome, Edge) bzw. „Microsoft Print to PDF“ wählen und auf <b>Speichern</b> klicken.<br><br>Vorgeschlagener Dateiname: <span class="mono">${esc(fileSafe(name))}.pdf</span><br><br><span class="hint">Für farbige Balken „Hintergrundgrafiken“ aktivieren; Ränder: „Keine“ bzw. „Standard“.</span>`, [['cancel', 'Abbrechen'], ['ok', 'Weiter zum Speichern …', 'pri']])
+      .then(c => { if (c === 'ok') { if (IS_IOS) doPrint(name); else setTimeout(() => window.print(), 50); } else back(); });
+  } else doPrint(name);
+}
+/* Drucken. Auf dem iPad öffnet die Web-App vom Home-Bildschirm teils kein Druckfenster.
+   Erscheint keins, bietet eine Leiste an, den Ausdruck als Datei zu teilen (Dateien-App › Teilen › Drucken). */
+function doPrint(name) {
+  if (!IS_IOS) { window.print(); return; }
+  let fired = false; const on = () => { fired = true; };
+  window.addEventListener('beforeprint', on); window.addEventListener('afterprint', on);
+  const snap = printSnapshot(name);
+  const t0 = Date.now();
+  try { window.print(); } catch (e) { console.error(e); }
+  if (Date.now() - t0 > 800) fired = true;   // print() hat blockiert → Druckfenster war offen
+  setTimeout(() => {
+    window.removeEventListener('beforeprint', on); window.removeEventListener('afterprint', on);
+    if (fired) return;
+    showRemind('info', `<b>Kein Druckfenster?</b> Aus der App auf dem Home-Bildschirm lässt iPadOS teils nicht drucken. Dann den Ausdruck als Datei weitergeben: im Teilen-Menü <b>„Drucken“</b> wählen – oder „In Dateien sichern“, die Datei in der Dateien-App öffnen und dort über Teilen › Drucken drucken bzw. als PDF sichern.`,
+      [['ok', 'Schließen'], ['print', 'Ausdruck teilen …', 1]]);
+    const r = $('#remind'); const old = r.onclick;
+    r.onclick = e => { const b = e.target.closest('[data-rm]'); if (b && b.dataset.rm === 'print') { hideRemind(); shareBlob(new Blob([snap], { type: 'text/html' }), fileSafe(name) + '.html'); return; } old(e); };
+  }, 1500);
+}
+/* Momentaufnahme der Seite für den Ausdruck: ohne Programmcode, Druck-Ansicht auch am Bildschirm */
+function printSnapshot(name) {
+  const d = document.documentElement.cloneNode(true);
+  d.querySelectorAll('script, #modal, #toasts, #remind, #tip, #pmpal, #ovtip, header, #side').forEach(x => x.remove());
+  d.querySelectorAll('input').forEach(i => { if (i.type === 'checkbox') { if (i.checked) i.setAttribute('checked', ''); } else i.setAttribute('value', i.value); });
+  const t = d.querySelector('title'); if (t) t.textContent = fileSafe(name);
+  const st = document.createElement('style');
+  st.textContent = '@media screen{#app{display:block;height:auto}#main{overflow:visible;height:auto}.pages.scr-hide{display:block!important}}';
+  d.querySelector('head').appendChild(st);
+  return '<!DOCTYPE html>\n' + d.outerHTML;
 }
 function tabDruck(t, g, el) {
   sel.printMode ||= {};
@@ -5492,11 +5540,13 @@ function renderHelp() {
       <li>Beim Öffnen <b>warnt</b> die Korrekturhilfe, wenn der Stand auf dem Gerät neuer ist als die Datei oder die Datei älter ist als der zuletzt hier gespeicherte Stand. Nach einer längeren Pause erinnert sie daran, zuerst zu öffnen.</li></ul>
       <h4>Bedienung mit Finger und Stift</h4>
       <ul><li><b>Lange drücken</b> auf eine Schaltfläche zeigt den Hinweis, der am PC beim Überfahren mit der Maus erscheint.</li>
+      <li><b>Punktefeld lange drücken</b>: Es erscheint ein senkrechter Regler. Finger nach oben = mehr Punkte, nach unten = weniger (in halben Punkten, 0 bis Höchstpunktzahl); Loslassen übernimmt den Wert.</li>
+      <li><b>Tab</b> springt zum nächsten Punktefeld nach rechts, am Zeilenende in die nächste Zeile; Umschalt+Tab zurück.</li>
       <li>Notenspiegel und Punkteverteilung: <b>Spaltenkopf antippen</b> (erneut antippen schließt). Kommentare einer Zelle erscheinen beim Antippen der Zelle.</li>
       <li>Sitzplan bearbeiten: <b>Namen antippen, dann den Platz antippen</b> (besetzt = tauschen, Liste „Ohne Platz“ = Platz frei). Plätze am Griff ✥ verschieben.</li>
       <li>Bewerten im Sitzplan: linker Rand, Mitte, rechter Rand antippen wie mit der Maus; <b>f</b>, <b>×</b> und das Kommentar-Symbol sind immer sichtbar.</li>
       <li>Mit angeschlossener Tastatur gelten die Tastenkürzel mit <kbd>⌘</kbd> statt <kbd>Strg</kbd>.</li>
-      <li>Drucken und PDF: Drucken wie gewohnt; im Druckfenster ergibt das Auseinanderziehen der Vorschau mit zwei Fingern ein PDF zum Teilen.</li></ul>`],
+      <li>Drucken und PDF: Drucken wie gewohnt; im Druckfenster ergibt das Auseinanderziehen der Vorschau mit zwei Fingern ein PDF zum Teilen. Öffnet die App auf dem Home-Bildschirm kein Druckfenster, erscheint unten „Ausdruck teilen …“: im Teilen-Menü „Drucken“ wählen oder die Datei sichern und in der Dateien-App drucken.</li></ul>`],
     ['privacy', 'Datenschutz, Browser & Zwischenspeicher', `
       <h4>Alle Daten bleiben auf deinem Rechner</h4>
       <ul><li>Die Korrekturhilfe arbeitet <b>vollständig lokal</b>: Es werden <b>keine Daten ins Internet übertragen</b>, es gibt keinen Server und kein Benutzerkonto. Das Tool funktioniert auch ganz ohne Internetverbindung.</li>
@@ -5718,6 +5768,7 @@ function renderHelp() {
       <h4>Version vom 11.12.2026 (iPad)</h4>
       <ul><li><b>iPad als Web-App</b> vom Home-Bildschirm: Speichern über das Teilen-Menü („In Dateien sichern“), Öffnen aus der Dateien-App, dauerhafter Speicher.</li>
       <li><b>Erinnerung</b> an die Sicherung; <b>Warnung beim Öffnen</b>, wenn Gerät und Datei unterschiedlich aktuell sind; Hinweis nach längerer Pause.</li>
+      <li>Punktefeld lange drücken öffnet einen senkrechten Regler; Tab springt zum nächsten Punktefeld; Drucken mit Ausweg, wenn die Home-Bildschirm-App kein Druckfenster öffnet.</li>
       <li>Bedienung mit Finger und Stift: Hinweise durch langes Drücken, Notenspiegel durch Antippen, Sitzplan per Antippen statt Ziehen, größere Tippflächen.</li></ul>
       <h4>Version vom 11.12.2026</h4>
       <ul><li>Sitzplan: Das <b>Datum der Stunde</b> (beim Bewerten, mit Thema) bzw. der Checkliste steht immer oben links in der Ecke – auch im Ausdruck.</li>
@@ -5938,6 +5989,59 @@ document.addEventListener('touchstart', e => {
 document.addEventListener('touchmove', e => { if (LP && e.touches[0] && Math.hypot(e.touches[0].clientX - LP.x, e.touches[0].clientY - LP.y) > 10) lpCancel(); }, { passive: true, capture: true });
 document.addEventListener('touchend', e => { lpCancel(); if (LP_EAT) { LP_EAT = false; e.preventDefault(); setTimeout(() => { if (Date.now() - LP_SHOWN > 3000) hideTip(); }, 3500); } }, { passive: false, capture: true });   // nach dem Anzeigen nicht zusätzlich auslösen
 document.addEventListener('touchcancel', () => { lpCancel(); LP_EAT = false; }, { passive: true, capture: true });
+
+/* Punktefeld lange drücken → senkrechter Schieberegler: Finger nach oben = mehr Punkte, nach unten = weniger,
+   in halben Punkten zwischen 0 und der Höchstpunktzahl der Aufgabe. Loslassen übernimmt den Wert. */
+let SL = null, SL_WAIT = null;
+function slMax(inp) {
+  const [t] = findTest(sel.test); if (!t) return null;
+  if (inp.matches('#grid input.sc')) { const a = t.tasks[+inp.dataset.c]; return a && !isSkala(t, a) ? Number(a.max) || 0 : null; }
+  const a = (t.areas || [])[+inp.dataset.a], c = a && a.crits[+inp.dataset.j]; return c ? Number(c.max) || 0 : null;
+}
+function slDraw() {
+  const { box, v, max, px } = SL, frac = max ? v / max : 0;
+  box.querySelector('.slv').textContent = fmtP(v);
+  box.querySelector('.slk').style.bottom = (frac * SL.h) + 'px';
+  box.querySelector('.slf').style.height = (frac * SL.h) + 'px';
+}
+function slStart(inp, y) {
+  const max = slMax(inp); if (!max) return;
+  const raw = inp.value.trim(); let v = isNB(raw) ? 0 : parseScore(raw); if (v == null || isNaN(v)) v = 0; v = Math.max(0, Math.min(max, Math.round(v * 2) / 2));
+  const steps = max * 2, px = Math.max(8, Math.min(34, 300 / steps)), h = steps * px;
+  const box = document.createElement('div'); box.id = 'slider';
+  box.innerHTML = `<div class="slv"></div><div class="slh">max. ${fmtP(max)}</div><div class="slt" style="height:${h}px"><div class="slf"></div><div class="slk"></div></div><div class="slh">0</div>`;
+  document.body.appendChild(box);
+  const rc = inp.getBoundingClientRect();
+  /* Regler so legen, dass der aktuelle Wert auf Höhe des Fingers liegt */
+  let top = y - (max - v) / max * h - 58; top = Math.max(6, Math.min(innerHeight - h - 90, top));
+  let left = rc.right + 12; if (left + 90 > innerWidth) left = rc.left - 90 - 12;
+  box.style.top = top + 'px'; box.style.left = left + 'px';
+  SL = { inp, y0: y, start: v, v, max, px, h, box };
+  inp.closest('td')?.classList.add('slon'); slDraw();
+}
+function slEnd(commit) {
+  if (!SL) return; const { inp, v, start, box } = SL; SL = null; box.remove(); inp.closest('td')?.classList.remove('slon');
+  if (!commit) { setCell(inp, fmtP(start)); return; }
+}
+document.addEventListener('touchstart', e => {
+  clearTimeout(SL_WAIT); SL_WAIT = null;
+  if (e.touches.length !== 1 || !e.target.closest) return;
+  const inp = e.target.closest('#grid input.sc:not(.pm), #kgrid input.kp'); if (!inp) return;
+  const t = e.touches[0], x0 = t.clientX, y0 = t.clientY;
+  SL_WAIT = setTimeout(() => { SL_WAIT = null; slStart(inp, y0); }, 400);
+  SL_WAIT_POS = { x0, y0 };
+}, { passive: true, capture: true });
+var SL_WAIT_POS = null;
+document.addEventListener('touchmove', e => {
+  const t = e.touches[0]; if (!t) return;
+  if (SL_WAIT && SL_WAIT_POS && Math.hypot(t.clientX - SL_WAIT_POS.x0, t.clientY - SL_WAIT_POS.y0) > 8) { clearTimeout(SL_WAIT); SL_WAIT = null; }
+  if (!SL) return;
+  e.preventDefault();
+  const v = Math.max(0, Math.min(SL.max, SL.start + Math.round((SL.y0 - t.clientY) / SL.px) * 0.5));
+  if (v !== SL.v) { SL.v = v; setCell(SL.inp, fmtP(v)); slDraw(); }
+}, { passive: false, capture: true });
+document.addEventListener('touchend', e => { clearTimeout(SL_WAIT); SL_WAIT = null; if (SL) { e.preventDefault(); slEnd(true); } }, { passive: false, capture: true });
+document.addEventListener('touchcancel', () => { clearTimeout(SL_WAIT); SL_WAIT = null; slEnd(false); }, { passive: true, capture: true });
 
 /* Sitzplan: angetippten Namen mit Esc wieder lösen */
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && SEAT_PICK) { SEAT_PICK = null; $$('.picked, .pickt').forEach(x => x.classList.remove('picked', 'pickt')); } });
