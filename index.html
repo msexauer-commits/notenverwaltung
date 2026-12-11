@@ -801,6 +801,10 @@ body.ios #pPrint{display:none !important}
 #slider .slk{position:absolute;left:50%;width:30px;height:30px;margin:0 0 -15px -15px;border-radius:50%;background:#fff;border:3px solid var(--acc);box-shadow:0 2px 6px rgba(0,0,0,.25)}
 #slider .slv{font-size:22px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}
 td.slon{outline:3px solid var(--acc);outline-offset:-3px}
+.seat2.slon{outline:3px solid var(--acc);outline-offset:-2px;z-index:5}
+#slider.sym .sll{display:flex;flex-direction:column;width:64px;border-radius:10px;background:#f1f4f2;overflow:hidden}
+#slider.sym .sll span{display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#56605b}
+#slider.sym .sll span.on{color:#1d2421;box-shadow:inset 0 0 0 3px var(--acc);border-radius:10px}
 @media (hover:none) and (pointer:coarse){
   button,.nav-item,.cathead,.grp-head,.chip,th,.seat2,.vtabs,.edh,.sz,.hrow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   header button{min-height:34px}
@@ -2858,6 +2862,7 @@ function seatPrintRun(g, L, C, r, PO) {
   printAs(`${mode === 'check' ? 'Checkliste ' + (C.title || '') + ' ' : 'Sitzplan '}${g.name}${mode === 'lesson' ? ' ' + (L.date || '') : mode === 'check' ? ' ' + (C.date || '') : ''}`, r[3]);
 }
 function renderSeat(g) {
+  SEAT_RATE = null;
   const S = seatOf(g), O = oralOf(g);
   sel.seatTab ||= {}; const tab = sel.seatTab[g.id] ||= (Object.keys(S.at).length ? 'rate' : 'edit');
   sel.oralLesson ||= {}; const lessons = [...O.lessons].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
@@ -3090,6 +3095,8 @@ function renderSeat(g) {
   $('#showPrev').onchange = e => { sel.seatShow[g.id] = { ...show, prev: e.target.checked }; saveSel(); re(); };
   $('#showTot').onchange = e => { sel.seatShow[g.id] = { ...show, total: e.target.checked }; saveSel(); re(); };
   const ensureL = () => { if (!L) { L = { id: uid(), date: todayISO(), topic: '', marks: {} }; O.lessons.push(L); sel.oralLesson[g.id] = L.id; } L.marks ||= {}; return L; };
+  /* iPad: Platz lange drücken → Schieberegler −− … ++ (siehe slSymStart) */
+  SEAT_RATE = { cur: sid => L ? (L.marks || {})[sid] || '' : '', set: (sid, v) => { const l = ensureL(); l.marks[sid] = v; save(); re(); } };
   $$('.seat2.rate').forEach(d => d.onclick = e => {
     const sid = d.dataset.rsid, q = e.target.closest('[data-sf],[data-sx],[data-sc]');
     if (q && q.dataset.sc) { const l = ensureL(); return oralNote(g, l, sid, re); }
@@ -5711,6 +5718,7 @@ function renderHelp() {
       <li><b>Externe Tastatur:</b> Auf dem iPad wechselt man mit <kbd>Alt</kbd>+<kbd>Tab</kbd> zum nächsten Feld (<kbd>Alt</kbd>+<kbd>⇧</kbd>+<kbd>Tab</kbd> zurück) – Safari gibt die Tab-Taste allein nicht an die Korrekturhilfe weiter. Enter bzw. ↓ springt zur nächsten Person, → am Feldende zur nächsten Aufgabe.</li>
       <li>Notenspiegel und Punkteverteilung: <b>Spaltenkopf antippen</b> (erneut antippen schließt). Kommentare einer Zelle erscheinen beim Antippen der Zelle.</li>
       <li>Sitzplan bearbeiten: <b>Namen antippen, dann den Platz antippen</b> (besetzt = tauschen, Liste „Ohne Platz“ = Platz frei). Plätze am Griff ✥ verschieben.</li>
+      <li><b>Platz im Sitzplan lange drücken</b> (Bewerten): Schieberegler −− … ++ – Finger nach oben = besser, nach unten = schlechter; Loslassen übernimmt. Ebenso in Skala-Feldern und bei Kriterien.</li>
       <li>Bewerten im Sitzplan: linker Rand, Mitte, rechter Rand antippen wie mit der Maus; <b>f</b>, <b>×</b> und das Kommentar-Symbol sind immer sichtbar.</li>
       <li><b>App-Sperre</b> (Schloss oben in der Titelleiste bzw. ⚙ › App-Sperre einrichten; das Schloss sperrt danach sofort): Beim Öffnen und nach einer wählbaren Pause muss die Korrekturhilfe mit <b>Face ID / Touch ID</b> oder dem <b>Passwort</b> entsperrt werden. In der App-Übersicht sind die Daten verborgen. Passwort vergessen: nur Zurücksetzen (alle Daten auf dem Gerät werden gelöscht, danach die gesicherte Datei öffnen).</li>
       <li>Mit angeschlossener Tastatur gelten die Tastenkürzel mit <kbd>⌘</kbd> statt <kbd>Strg</kbd>.</li>
@@ -6115,8 +6123,9 @@ window.addEventListener('beforeunload', onLeave);
    iPad / iPhone (Web-App vom Home-Bildschirm)
    ============================================================ */
 var SEAT_PICK = null, CTL_SEAT = null;
+var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '11.12.2026 · Titelzeile';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '11.12.2026 · Regler Sitzplan';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
@@ -6147,7 +6156,7 @@ document.addEventListener('touchstart', e => {
   lpCancel(); LP_EAT = false; hideTip();
   if (e.touches.length !== 1 || !e.target.closest) return;
   const el = e.target.closest('[title]');
-  if (!el || !el.title || el.closest('[draggable="true"]') || el.matches('input:not([readonly]), textarea, select')) return;
+  if (!el || !el.title || el.closest('[draggable="true"]') || el.matches('input, textarea, select') || (el.matches('.seat2.rate') && !e.target.closest('.seatq, .scmb'))) return;   // dort öffnet langes Drücken den Schieberegler
   const t = e.touches[0];
   LP = { el, x: t.clientX, y: t.clientY, timer: setTimeout(() => {
     const tp = tip(), rc = el.getBoundingClientRect();
@@ -6193,14 +6202,43 @@ function slStart(inp, y) {
   inp.closest('td')?.classList.add('slon'); slDraw();
 }
 function slEnd(commit) {
-  if (!SL) return; const { inp, v, start, box } = SL; SL = null; box.remove(); inp.closest('td')?.classList.remove('slon');
-  if (!commit) { setCell(inp, fmtP(start)); return; }
+  if (!SL) return; const S = SL; SL = null; S.box.remove();
+  if (S.sym) { S.el.classList.remove('slon'); if (commit && S.moved && S.i !== S.start) S.apply(PM_ORDER[S.i]); else if (!commit && S.live) S.apply(PM_ORDER[S.start] ?? ''); return; }
+  S.inp.closest('td')?.classList.remove('slon');
+  if (!commit) { setCell(S.inp, fmtP(S.start)); return; }
+}
+/* Schieberegler für die Skala −− − o + ++ (Sitzplan, Skala-Felder, Kriterien): oben = besser */
+function slSymStart(el, y, cur, apply, live) {
+  let i = PM_ORDER.indexOf(cur); const empty = i < 0; if (empty) i = 2;
+  const px = 46, h = px * 4;
+  const box = document.createElement('div'); box.id = 'slider'; box.className = 'sym';
+  box.innerHTML = `<div class="slv"></div><div class="sll" style="height:${h + px}px">${[...PM_ORDER].reverse().map(x => `<span data-s="${x}" style="height:${px}px">${x}</span>`).join('')}</div>`;
+  document.body.appendChild(box);
+  const rc = el.getBoundingClientRect();
+  let top = y - (4 - i) * px - px / 2 - 52; top = Math.max(6, Math.min(innerHeight - h - px - 70, top));
+  let left = rc.right + 10; if (left + 90 > innerWidth) left = rc.left - 90 - 10;
+  box.style.top = top + 'px'; box.style.left = left + 'px';
+  SL = { sym: true, el, y0: y, start: empty ? -1 : i, i, px, box, apply, live };
+  if (empty) SL.start = -1;
+  el.classList.add('slon'); slSymDraw();
+}
+function slSymDraw() {
+  const v = PM_ORDER[SL.i]; SL.box.querySelector('.slv').textContent = v;
+  SL.box.querySelectorAll('[data-s]').forEach(x => { const on = x.dataset.s === v; x.classList.toggle('on', on); x.style.background = on ? symBg(v) : ''; });
 }
 document.addEventListener('touchstart', e => {
   clearTimeout(SL_WAIT); SL_WAIT = null;
   if (e.touches.length !== 1 || !e.target.closest) return;
-  const inp = e.target.closest('#grid input.sc:not(.pm), #kgrid input.kp'); if (!inp) return;
   const t = e.touches[0], x0 = t.clientX, y0 = t.clientY;
+  const seat = SEAT_RATE && e.target.closest('.seat2.rate[data-rsid]:not(.chk)');
+  if (seat && !e.target.closest('.seatq, .scmb')) {
+    const sid = seat.dataset.rsid, R = SEAT_RATE;
+    SL_WAIT = setTimeout(() => { SL_WAIT = null; slSymStart(seat, y0, R.cur(sid), v => R.set(sid, v), false); }, 400);
+    SL_WAIT_POS = { x0, y0 }; return;
+  }
+  const pm = e.target.closest('#grid input.sc.pm, #kgrid input.kc');
+  if (pm) { SL_WAIT = setTimeout(() => { SL_WAIT = null; hidePal(); slSymStart(pm.closest('td') || pm, y0, normPM(pm.value), v => setCell(pm, v), true); }, 400); SL_WAIT_POS = { x0, y0 }; return; }
+  const inp = e.target.closest('#grid input.sc:not(.pm), #kgrid input.kp'); if (!inp) return;
   SL_WAIT = setTimeout(() => { SL_WAIT = null; slStart(inp, y0); }, 400);
   SL_WAIT_POS = { x0, y0 };
 }, { passive: true, capture: true });
@@ -6210,6 +6248,8 @@ document.addEventListener('touchmove', e => {
   if (SL_WAIT && SL_WAIT_POS && Math.hypot(t.clientX - SL_WAIT_POS.x0, t.clientY - SL_WAIT_POS.y0) > 8) { clearTimeout(SL_WAIT); SL_WAIT = null; }
   if (!SL) return;
   e.preventDefault();
+  if (SL.sym) { const base = SL.start < 0 ? 2 : SL.start, i = Math.max(0, Math.min(4, base + Math.round((SL.y0 - t.clientY) / SL.px)));
+    if (i !== SL.i) { SL.i = i; SL.moved = true; if (SL.live) SL.apply(PM_ORDER[i]); slSymDraw(); } return; }
   const v = Math.max(0, Math.min(SL.max, SL.start + Math.round((SL.y0 - t.clientY) / SL.px) * 0.5));
   if (v !== SL.v) { SL.v = v; setCell(SL.inp, fmtP(v)); slDraw(); }
 }, { passive: false, capture: true });
