@@ -132,6 +132,17 @@ Zwischen zwei Speichervorgängen merkt sich der Browser jede Eingabe automatisch
 
 > Firefox und Safari am PC laden beim Speichern jeweils eine Datei in den Download-Ordner.
 
+### Verschlüsselte Sicherung
+- Die gespeicherte Datei, die Tagessicherungen und Kopien sind mit einem **Sicherungspasswort**
+  verschlüsselt (AES-256-GCM, Schlüssel per PBKDF2 aus dem Passwort).
+- Das Passwort muss **mindestens 6 Zeichen** haben und **Buchstaben und Ziffern** enthalten.
+- Es wird beim ersten Speichern festgelegt und danach **einmal je Sitzung** abgefragt.
+  Beim Öffnen einer Sicherung wird es verlangt, auch am anderen Gerät.
+- Ändern lässt es sich unter **⚙ › Sicherungspasswort**. Ältere Sicherungen bleiben nur mit
+  dem alten Passwort lesbar.
+- **Ohne Passwort lassen sich die Sicherungen nicht mehr öffnen.**
+- Ältere, unverschlüsselte Dateien lassen sich weiterhin öffnen.
+
 ---
 
 ## Nutzung auf dem iPad
@@ -154,12 +165,16 @@ Außerdem löscht Safari in normalen Tabs die Daten nach etwa sieben Tagen ohne 
 - **Lange drücken** auf eine Schaltfläche zeigt ihren Hinweistext.
 - **Spaltenkopf antippen** zeigt den Notenspiegel bzw. die Punkteverteilung.
 - **Sitzplan:** erst den Namen antippen, dann den Platz.
+
+Am PC bleibt die gewohnte Bedienung: schmale Eingabefelder, kein Schieberegler, im Sitzplan
+werden die Namen gezogen.
 - **Als PDF speichern:** Nach der Erstellung unten „PDF sichern …“ antippen, dann im
   Teilen-Menü „In Dateien sichern“ oder „Drucken“ wählen.
 
 ### App-Sperre
-Unter **⚙ › App-Sperre einrichten** lässt sich festlegen, dass die Korrekturhilfe beim
+Über das **Schloss oben in der Titelleiste** (oder **⚙ › App-Sperre einrichten**) lässt sich festlegen, dass die Korrekturhilfe beim
 Öffnen und nach einer Pause mit **Face ID / Touch ID oder einem Passwort** entsperrt werden muss.
+- Ist die Sperre eingerichtet, sperrt das Schloss in der Titelleiste die App sofort.
 - Im Bild der App-Übersicht sind die Daten verborgen.
 - **Passwort vergessen:** Die App lässt sich nur zurücksetzen. Dabei werden alle Daten auf
   dem Gerät gelöscht, danach die gesicherte Datei wieder öffnen.
@@ -208,6 +223,8 @@ Am Mac bzw. iPad mit Tastatur gilt **⌘** statt **Strg**.
 - Gespeichert wird nur an zwei Stellen:
   - im Speicher des Browsers bzw. der Web-App auf dem Gerät
   - in der selbst gesicherten Datei `Korrekturhilfe_Daten.json`
+- Sicherungen sind mit dem Sicherungspasswort **verschlüsselt**. Die Export-Dateien für die
+  Übergabe von Lerngruppen sind es nicht.
 - Die Datendateien und Export-Dateien enthalten **personenbezogene Daten** (Namen, Noten,
   Kommentare). Sie gehören **nicht** in dieses Repository und dürfen nur auf sicherem Weg
   weitergegeben werden.

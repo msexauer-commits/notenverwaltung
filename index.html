@@ -844,6 +844,7 @@ td.slon{outline:3px solid var(--acc);outline-offset:-3px}
     <button id="btnSave" class="primary" title="In die Datei im Ordner der Korrekturhilfe speichern (Strg+S)">Speichern</button>
     <button id="btnOpen" title="Gespeicherte Datei oder Tagessicherung öffnen">Öffnen …</button>
     <button id="btnTeacher" class="ghost tchb" title="Lehrkraft: Name und Kürzel (für das Formular der Dreierprobe)"></button>
+    <button id="btnLock" class="ghost" title="App sperren"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
     <button id="btnStore" class="ghost" title="Speicherort, Sicherungen, Kopie">⚙</button>
     <button id="btnHelp" class="ghost" title="Bebilderte Anleitung">?<span class="hl"> Anleitung</span></button>
   </header>
@@ -1481,22 +1482,26 @@ async function saveFile(asNew) {
     let bak = '';
     const prevSaved = db.lastSaved, prevOn = db.savedOn;
     db.lastSaved = new Date().toISOString(); db.savedOn = DEVICE_KIND;
+    const undoSave = () => { db.lastSaved = prevSaved; db.savedOn = prevOn; toast('Nicht gespeichert.', 'warn'); };
     if (CAN_DIR) {
       let d = !asNew && DIR && (await dirPermission(DIR)) ? DIR : null;
       if (!d) d = await chooseDir(asNew ? 'Ordnerzugriff neu bestätigen.' : DIR ? `Der Zugriff auf den Ordner „${esc(DIR.name)}“ wurde nicht erlaubt.` : 'Erstes Speichern auf diesem Rechner.');
-      if (!d) { db.lastSaved = prevSaved; db.savedOn = prevOn; toast('Nicht gespeichert.', 'warn'); return; }
-      const blob = dataBlob();
+      if (!d) { undoSave(); return; }
+      if (!(await ensureEncKey())) { undoSave(); return; }
+      const blob = await encBlob();
       const handle = await d.getFileHandle(SAVE_NAME, { create: true });
       await writeHandle(handle, blob); fileName = SAVE_NAME;
       try { const bd = await d.getDirectoryHandle(BACKUP_DIR, { create: true }); await writeHandle(await bd.getFileHandle(backupName(), { create: true }), blob); bak = backupName(); }
       catch (e) { console.error(e); toast('Die Tagessicherung konnte nicht geschrieben werden: ' + esc(e.message || e), 'warn'); }
     } else if (CAN_SHARE) {
       /* iPad/iPhone: Teilen-Menü → „In Dateien sichern“ (iCloud Drive, OneDrive …) */
-      const ok = await shareData(SAVE_NAME);
-      if (!ok) { db.lastSaved = prevSaved; db.savedOn = prevOn; toast('Nicht gespeichert.', 'warn'); return; }
+      if (!(await ensureEncKey())) { undoSave(); return; }
+      const ok = await shareBlob(await encBlob(), SAVE_NAME);
+      if (!ok) { undoSave(); return; }
       fileName = SAVE_NAME;
     } else {
-      downloadBlob(dataBlob(), SAVE_NAME); fileName = SAVE_NAME;
+      if (!(await ensureEncKey())) { undoSave(); return; }
+      downloadBlob(await encBlob(), SAVE_NAME); fileName = SAVE_NAME;
       toast('Hinweis: Dieser Browser kann nicht in einen festen Ordner speichern und keine Tagessicherung anlegen – die Datei wurde in den Download-Ordner geladen. Für das Speichern im Ordner Chrome oder Edge verwenden.', 'warn');
     }
     dirty = false; N_CHG = 0; persistLocal(); updateFileBadge(); hideRemind();
@@ -1524,11 +1529,16 @@ async function shareBlob(blob, name) {
   try { await navigator.share({ files: [f] }); return true; }
   catch (e) {
     if (e && e.name === 'AbortError') return false;
+    if (e && e.name === 'NotAllowedError') return new Promise(res => {   // iPadOS verlangt ein frisches Antippen
+      showRemind('info', `<b>Bereit:</b> ${esc(name)}`, [['cancel', 'Abbrechen'], ['go', 'Jetzt sichern …', 1]]);
+      $('#remind').onclick = ev => { const b = ev.target.closest('[data-rm]'); if (!b) return; hideRemind();
+        if (b.dataset.rm !== 'go') return res(false);
+        navigator.share({ files: [f] }).then(() => res(true), x => res(false)); };
+    });
     console.error(e); dlAnchor(blob, name);
     toast('Das Teilen-Menü ließ sich nicht öffnen – die Datei wurde stattdessen geladen (Safari: Downloads).', 'warn'); return true;
   }
 }
-const shareData = name => shareBlob(dataBlob(), name);
 function dlAnchor(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
 function downloadBlob(blob, name) { if (CAN_SHARE) { shareBlob(blob, name); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
 /* iPad: ohne Dateityp-Filter, sonst sind .json-Dateien aus OneDrive teils ausgegraut; das Feld hängt kurz im Dokument */
@@ -1557,6 +1567,7 @@ async function openFile() {
 async function loadDataFile(file) {
   let d;
   try { d = JSON.parse(await file.text()); } catch (e) { return toast('Die Datei ist keine gültige Korrekturhilfe-Datei.', 'bad'); }
+  if (d && d.format === ENC_FORMAT) { d = await decryptFile(d, file.name); if (!d) return; }
   if (!d || !Array.isArray(d.years)) return toast('Die Datei enthält keine Korrekturhilfe-Daten.', 'bad');
   /* Stand des Geräts mit dem Stand der Datei vergleichen: nichts Neueres versehentlich überschreiben */
   const when = x => x ? new Date(x).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'unbekannt';
@@ -1614,7 +1625,7 @@ async function editTeacher() {
 }
 async function storageMenu() {
   const c = await askChoice('Speichern & Sicherungen', CAN_SHARE ? iosStoreHtml() : `<b>Feste Datei, tägliche Sicherung:</b> Gespeichert wird immer in <span class="mono">${SAVE_NAME}</span> im Ordner dieser HTML-Datei:${monoBox(HTML_DIR)}${CAN_DIR && DIR ? `Zugriff erteilt für „<b>${esc(DIR.name)}</b>“. ` : CAN_DIR ? 'Der Zugriff wird beim ersten Speichern einmalig bestätigt. ' : '<b>Dieser Browser kann nicht in Ordner speichern</b> – es wird jeweils eine Datei in den Download-Ordner geladen (für Ordner und Tagessicherung Chrome oder Edge verwenden). '}Zusätzlich entsteht bei jedem Speichern im Unterordner „${BACKUP_DIR}“ eine Tagessicherung, z. B. <span class="mono">${backupName()}</span> – am selben Tag wird sie aktualisiert, an jedem neuen Tag entsteht eine weitere. Alte Sicherungen bei Bedarf von Hand löschen.<br><br>Zum Wiederherstellen „Öffnen … → Andere Datei / Sicherung“ wählen. Zwischen dem Speichern merkt sich der Browser alle Eingaben automatisch; Strg+S speichert in die Datei.`,
-    [['close', 'Schließen'], ['lock', lockCfg() ? 'App-Sperre (an) …' : 'App-Sperre einrichten …'], ['teacher', 'Lehrkraft (Name, Kürzel) …'], ...(CAN_DIR ? [['dir', 'Ordnerzugriff neu bestätigen …']] : []), ['copy', 'Kopie herunterladen'], ['clear', 'Browser-Zwischenspeicher leeren …', 'danger']]);
+    [['close', 'Schließen'], ['lock', lockCfg() ? 'App-Sperre (an) …' : 'App-Sperre einrichten …'], ['encpw', encCfg() ? 'Sicherungspasswort …' : 'Sicherungspasswort festlegen …'], ['teacher', 'Lehrkraft (Name, Kürzel) …'], ...(CAN_DIR ? [['dir', 'Ordnerzugriff neu bestätigen …']] : []), ['copy', 'Kopie herunterladen'], ['clear', 'Browser-Zwischenspeicher leeren …', 'danger']]);
   if (c === 'dir') saveFile(true);
   if (c === 'teacher') return editTeacher();
   if (c === 'lock') return lockMenu();
@@ -1629,14 +1640,15 @@ async function storageMenu() {
     dirty = false; db = { version: 1, years: [] }; sel = {}; DIR = null; fileName = '';
     location.reload();
   }
-  if (c === 'copy') downloadBlob(dataBlob(), `Korrekturhilfe_Kopie_${todayISO()}.json`);
+  if (c === 'copy') { if (await ensureEncKey()) downloadBlob(await encBlob(), `Korrekturhilfe_Kopie_${todayISO()}.json`); }
+  if (c === 'encpw') return encMenu();
 }
 function iosStoreHtml() {
   const w = x => x ? new Date(x).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–';
   return `<b>Auf dem ${DEVICE_KIND}</b> merkt sich die Korrekturhilfe jede Eingabe sofort im Speicher dieser Web-App – auch nach dem Schließen oder einem Neustart ist alles wieder da.${STANDALONE ? '' : `<br><br><b style="color:var(--err-ink)">Achtung: Die Korrekturhilfe läuft gerade in einem normalen Safari-Tab.</b> Safari löscht die Daten einer Seite, die etwa sieben Tage nicht genutzt wurde. Bitte über Teilen › „Zum Home-Bildschirm“ als Web-App einrichten und immer über das Symbol starten. Der Tab und die Web-App haben getrennte Speicher.`}
     <br><br><b>Sichern:</b> „Speichern“ öffnet das Teilen-Menü. Dort <b>„In Dateien sichern“</b> wählen, den Ordner wählen (z. B. iCloud Drive oder OneDrive, am besten derselbe Ordner wie am PC) und die vorhandene Datei <span class="mono">${SAVE_NAME}</span> <b>ersetzen</b>. „Öffnen …“ lädt eine Datei wieder.
     <br><br><b>PC und ${DEVICE_KIND} abwechselnd:</b> vor dem Wechsel speichern, auf dem anderen Gerät zuerst öffnen. Beim Öffnen warnt die Korrekturhilfe, wenn der Stand auf dem Gerät neuer ist als die Datei.
-    <table class="plain" style="margin-top:10px;font-size:13px"><tr><td class="l">Zuletzt gesichert</td><td class="l"><b>${w(db.lastSaved)}</b></td></tr><tr><td class="l">Zuletzt geändert</td><td class="l"><b>${w(LAST_CHANGE)}</b></td></tr><tr><td class="l">App-Sperre</td><td class="l"><b>${lockCfg() ? 'an' + (lockCfg().cred ? ' (Face ID / Touch ID und Passwort)' : ' (Passwort)') : 'aus'}</b></td></tr><tr><td class="l">Version der Korrekturhilfe</td><td class="l"><b>${APP_VER}</b></td></tr><tr><td class="l">Dauerhafter Speicher</td><td class="l"><b>${PERSIST === true ? 'zugesagt' : PERSIST === false ? 'nicht zugesagt (Daten regelmäßig sichern)' : 'unbekannt'}</b></td></tr></table>`;
+    <table class="plain" style="margin-top:10px;font-size:13px"><tr><td class="l">Zuletzt gesichert</td><td class="l"><b>${w(db.lastSaved)}</b></td></tr><tr><td class="l">Zuletzt geändert</td><td class="l"><b>${w(LAST_CHANGE)}</b></td></tr><tr><td class="l">App-Sperre</td><td class="l"><b>${lockCfg() ? 'an' + (lockCfg().cred ? ' (Face ID / Touch ID und Passwort)' : ' (Passwort)') : 'aus'}</b></td></tr><tr><td class="l">Sicherung</td><td class="l"><b>${encCfg() ? 'verschlüsselt (Sicherungspasswort)' : 'noch kein Sicherungspasswort'}</b></td></tr><tr><td class="l">Version der Korrekturhilfe</td><td class="l"><b>${APP_VER}</b></td></tr><tr><td class="l">Dauerhafter Speicher</td><td class="l"><b>${PERSIST === true ? 'zugesagt' : PERSIST === false ? 'nicht zugesagt (Daten regelmäßig sichern)' : 'unbekannt'}</b></td></tr></table>`;
 }
 
 /* ============================================================
@@ -2052,7 +2064,7 @@ async function deleteYear() {
   const chk = () => { okb.disabled = inp.value.trim() !== y.name.trim(); }; inp.addEventListener('input', chk); chk(); inp.focus();
   const r = await p; if (!r) return;
   if (r[0].trim() !== y.name.trim()) return toast('Der Name stimmt nicht überein – nichts gelöscht.', 'warn');
-  if (r[1]) { try { downloadBlob(dataBlob(), `Korrekturhilfe Sicherung vor Löschen ${y.name} ${todayISO()}.json`.replace(/[\\/:*?"<>|]/g, '-')); } catch (e) { console.error(e); } }
+  if (r[1]) { try { if (await ensureEncKey()) downloadBlob(await encBlob(), `Korrekturhilfe Sicherung vor Löschen ${y.name} ${todayISO()}.json`.replace(/[\\/:*?"<>|]/g, '-')); } catch (e) { console.error(e); } }
   db.years = db.years.filter(x => x !== y); save(); go({ year: db.years[0]?.id || null, group: null, test: null, view: null });
   toast(`Schuljahr „${esc(y.name)}“ gelöscht.${r[1] ? ' Die Sicherungskopie wurde heruntergeladen.' : ''} Rückgängig ist bis zum Schließen mit ↶ möglich.`);
 }
@@ -2892,7 +2904,7 @@ function renderSeat(g) {
     body = `<div class="card seatbar"><div class="sbl"><div class="row" style="align-items:flex-end">
         <div class="field"><label>Anordnung</label><select data-pre="type"><option value="rows" ${PR.type === 'rows' ? 'selected' : ''}>Reihen</option><option value="groups" ${PR.type === 'groups' ? 'selected' : ''}>Tischgruppen</option><option value="u" ${PR.type === 'u' ? 'selected' : ''}>U-Form</option></select></div>
         ${pf}<button id="seatGen" title="Plätze nach dieser Anordnung neu anlegen – Namen bleiben in Leserichtung erhalten">Anordnung erzeugen</button></div>
-      <p class="hint" style="margin:6px 0 0">Namen aus der Liste rechts auf einen Platz ziehen (besetzt = tauschen, zurück in die Liste = Platz frei) – oder <b>Namen antippen, dann den Platz antippen</b>. An jedem Platz: <b>✥</b> verschieben (rastet im Karo ein), <b>⟳</b> Blickrichtung drehen (der dicke Rand zeigt, wohin der Platz blickt), <b>×</b> entfernen. Mit „▭ waagerecht“ / „▯ senkrecht“ und Klick ins Karo neue Plätze setzen.</p></div>
+      <p class="hint" style="margin:6px 0 0">Namen aus der Liste rechts auf einen Platz ziehen (besetzt = tauschen, zurück in die Liste = Platz frei) ${TOUCH_UI ? ' – oder <b>Namen antippen, dann den Platz antippen</b>' : ''}. An jedem Platz: <b>✥</b> verschieben (rastet im Karo ein), <b>⟳</b> Blickrichtung drehen (der dicke Rand zeigt, wohin der Platz blickt), <b>×</b> entfernen. Mit „▭ waagerecht“ / „▯ senkrecht“ und Klick ins Karo neue Plätze setzen.</p></div>
       <div class="sbr"><div class="row" style="align-items:flex-end;gap:10px">
         <div class="field"><label>Platz frei setzen (Karo)</label><div class="seattools"><button class="seattool${sel.seatAdd === 's' ? ' on' : ''}" data-add="s" title="waagerechter Platz, Blick zur Tafel unten">▭ waagerecht</button><button class="seattool${sel.seatAdd === 'e' ? ' on' : ''}" data-add="e" title="senkrechter Platz, Blick nach rechts">▯ senkrecht</button></div></div>
         <div class="field"><label>Namen</label><label class="chk" style="margin-top:6px"><input type="checkbox" class="vnFirst" ${S.vnFirst ? 'checked' : ''}> Vorname zuerst</label></div>
@@ -3042,6 +3054,7 @@ function renderSeat(g) {
     if (SEAT_PICK && !g.students.some(s => s.id === SEAT_PICK)) SEAT_PICK = null;
     pickMark();
     $('.seatwrap').onclick = e => {
+      if (!touchNow()) return;   // am PC: Namen ziehen wie gewohnt
       if (e.target.closest('.seatctl') || (sel.seatAdd && e.target === cv)) return;
       const nm = e.target.closest('[data-dsid]'), seat = e.target.closest('.seat2[data-seat]'), list = e.target.closest('[data-seatlist]');
       if (!SEAT_PICK) { if (nm) { SEAT_PICK = nm.dataset.dsid; CTL_SEAT = null; } else CTL_SEAT = seat && CTL_SEAT !== seat.dataset.seat ? seat.dataset.seat : null; pickMark(); return; }
@@ -5642,7 +5655,8 @@ function renderHelp() {
       <ul><li>Beim <b>ersten Speichern</b> fragt der Browser einmalig nach dem Ordner – bitte den Ordner wählen, in dem die Korrekturhilfe liegt.</li>
       <li><b>Öffnen …</b> lädt die gespeicherte Datei oder eine Tagessicherung (Wiederherstellen).</li>
       <li>Zwischen dem Speichern merkt sich der Browser alles automatisch; wer mit ungespeicherten Änderungen schließen will, wird gewarnt.</li>
-      <li>Das Speichern in den Ordner klappt in <b>Chrome und Edge</b>; Firefox/Safari laden stattdessen eine Datei in den Download-Ordner.</li></ul>`],
+      <li>Das Speichern in den Ordner klappt in <b>Chrome und Edge</b>; Firefox/Safari laden stattdessen eine Datei in den Download-Ordner.</li>
+      <li><b>Verschlüsselt:</b> Gespeicherte Datei, Tagessicherungen und Kopien sind mit dem <b>Sicherungspasswort</b> verschlüsselt (AES-256; mindestens 6 Zeichen mit Buchstaben und Ziffern). Es wird beim ersten Speichern festgelegt, danach einmal je Sitzung abgefragt und beim Öffnen einer Sicherung verlangt – auch am anderen Gerät. Ändern unter ⚙ › Sicherungspasswort. <b>Ohne Passwort lassen sich die Sicherungen nicht mehr öffnen.</b> Ältere, unverschlüsselte Dateien lassen sich weiter öffnen.</li></ul>`],
     ['ipad', 'iPad: als Web-App, Sichern, Bedienung', `
       <h4>Einrichten</h4>
       <ul><li>Die HTML-Datei muss über eine <b>Webadresse</b> erreichbar sein (z. B. GitHub Pages). Sie enthält keine Schülerdaten – die bleiben auf dem Gerät.</li>
@@ -5664,7 +5678,7 @@ function renderHelp() {
       <li>Notenspiegel und Punkteverteilung: <b>Spaltenkopf antippen</b> (erneut antippen schließt). Kommentare einer Zelle erscheinen beim Antippen der Zelle.</li>
       <li>Sitzplan bearbeiten: <b>Namen antippen, dann den Platz antippen</b> (besetzt = tauschen, Liste „Ohne Platz“ = Platz frei). Plätze am Griff ✥ verschieben.</li>
       <li>Bewerten im Sitzplan: linker Rand, Mitte, rechter Rand antippen wie mit der Maus; <b>f</b>, <b>×</b> und das Kommentar-Symbol sind immer sichtbar.</li>
-      <li><b>App-Sperre</b> (⚙ › App-Sperre einrichten): Beim Öffnen und nach einer wählbaren Pause muss die Korrekturhilfe mit <b>Face ID / Touch ID</b> oder dem <b>Passwort</b> entsperrt werden. In der App-Übersicht sind die Daten verborgen. Passwort vergessen: nur Zurücksetzen (alle Daten auf dem Gerät werden gelöscht, danach die gesicherte Datei öffnen).</li>
+      <li><b>App-Sperre</b> (Schloss oben in der Titelleiste bzw. ⚙ › App-Sperre einrichten; das Schloss sperrt danach sofort): Beim Öffnen und nach einer wählbaren Pause muss die Korrekturhilfe mit <b>Face ID / Touch ID</b> oder dem <b>Passwort</b> entsperrt werden. In der App-Übersicht sind die Daten verborgen. Passwort vergessen: nur Zurücksetzen (alle Daten auf dem Gerät werden gelöscht, danach die gesicherte Datei öffnen).</li>
       <li>Mit angeschlossener Tastatur gelten die Tastenkürzel mit <kbd>⌘</kbd> statt <kbd>Strg</kbd>.</li>
       <li><b>Drucken = PDF:</b> Auf dem iPad erzeugen alle Drucken-Schaltflächen direkt eine <b>PDF-Datei</b> (A4). Danach unten <b>„PDF sichern …“</b> antippen und im Teilen-Menü „In Dateien sichern“ oder „Drucken“ wählen.</li></ul>`],
     ['privacy', 'Datenschutz, Browser & Zwischenspeicher', `
@@ -5888,7 +5902,9 @@ function renderHelp() {
       <h4>Version vom 11.12.2026 (iPad)</h4>
       <ul><li><b>iPad als Web-App</b> vom Home-Bildschirm: Speichern über das Teilen-Menü („In Dateien sichern“), Öffnen aus der Dateien-App, dauerhafter Speicher.</li>
       <li><b>Erinnerung</b> an die Sicherung; <b>Warnung beim Öffnen</b>, wenn Gerät und Datei unterschiedlich aktuell sind; Hinweis nach längerer Pause.</li>
-      <li><b>App-Sperre</b> mit Face ID / Touch ID oder Passwort (⚙).</li>
+      <li><b>App-Sperre</b> mit Face ID / Touch ID oder Passwort; Schloss in der Titelleiste sperrt sofort.</li>
+      <li><b>Verschlüsselte Sicherung</b> mit Sicherungspasswort (mindestens 6 Zeichen, Buchstaben und Ziffern).</li>
+      <li>Am PC bleiben Eingabefelder schmal, ohne Schieberegler; im Sitzplan werden Namen wie gewohnt gezogen.</li>
       <li>Punktefeld lange drücken öffnet einen senkrechten Regler; Tab springt zum nächsten Punktefeld; Drucken erzeugt auf dem iPad direkt eine PDF-Datei; breitere Eingabefelder.</li>
       <li>Bedienung mit Finger und Stift: Hinweise durch langes Drücken, Notenspiegel durch Antippen, Sitzplan per Antippen statt Ziehen, größere Tippflächen.</li></ul>
       <h4>Version vom 11.12.2026</h4>
@@ -6065,7 +6081,8 @@ window.addEventListener('beforeunload', onLeave);
    iPad / iPhone (Web-App vom Home-Bildschirm)
    ============================================================ */
 var SEAT_PICK = null, CTL_SEAT = null;
-var APP_VER = '11.12.2026 · Sperre';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
+var APP_VER = '11.12.2026 · verschlüsselt';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
@@ -6213,6 +6230,84 @@ function checkResume(since) {
 }
 
 
+
+/* ============================================================
+   Verschlüsselte Sicherung: Die gespeicherte Datei (auch Tagessicherungen und Kopien) ist mit
+   AES-256-GCM verschlüsselt; der Schlüssel entsteht aus dem Sicherungspasswort (PBKDF2, 250 000 Runden).
+   Das Passwort bleibt nur während der Sitzung im Speicher; auf dem Gerät liegt nur ein Prüfwert.
+   ============================================================ */
+const ENC_FORMAT = 'korrekturhilfe-verschluesselt', ENC_KEY = 'korrekturhilfe.encpw', ENC_ITER = 250000;
+let ENC = { pw: null, salt: null, key: null };
+function encCfg() { try { return JSON.parse(localStorage.getItem(ENC_KEY)) || null; } catch (e) { return null; } }
+const pwRule = pw => pw.length >= 6 && /\p{L}/u.test(pw) && /\d/.test(pw);
+const PW_RULE_TXT = 'mindestens 6 Zeichen, mit Buchstaben und Ziffern';
+async function aesKey(pw, salt, iter) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function encSetPw(pw) {   // Passwort für diese Sitzung übernehmen und Prüfwert auf dem Gerät ablegen
+  const vs = rnd(16); try { localStorage.setItem(ENC_KEY, JSON.stringify({ salt: b64(vs), iter: 150000, hash: await pwHash(pw, vs, 150000) })); } catch (e) { }
+  ENC = { pw, salt: null, key: null };
+}
+async function encNewPw(title, text) {
+  for (;;) {
+    const r = await dialog({ title, text: text + `<br><br>Das Passwort braucht man zum Öffnen der Sicherung – auch am anderen Gerät. <b>Ohne Passwort lassen sich die Sicherungen nicht mehr öffnen.</b> Bitte gut merken bzw. sicher notieren.`,
+      fields: [{ label: `Sicherungspasswort (${PW_RULE_TXT})`, type: 'password', value: '' }, { label: 'Passwort wiederholen', type: 'password', value: '' }], ok: 'Passwort festlegen' });
+    if (!r) return null;
+    if (!pwRule(r[0])) { toast(`Das Passwort braucht ${PW_RULE_TXT}.`, 'warn'); continue; }
+    if (r[0] !== r[1]) { toast('Die beiden Passwörter stimmen nicht überein.', 'warn'); continue; }
+    return r[0];
+  }
+}
+/* Sorgt dafür, dass ein Schlüssel bereitsteht; fragt bei Bedarf nach dem Passwort. false = abgebrochen */
+async function ensureEncKey() {
+  if (!crypto.subtle) { toast('Verschlüsseln ist in diesem Browser nicht möglich (nur über https bzw. aus einer Datei).', 'bad'); return false; }
+  if (!ENC.pw) {
+    const c = encCfg();
+    if (!c) { const pw = await encNewPw('Sicherungspasswort festlegen', 'Die Sicherung wird ab jetzt mit einem Passwort verschlüsselt.'); if (!pw) return false; await encSetPw(pw); }
+    else for (;;) {
+      const r = await dialog({ title: 'Sicherungspasswort', text: 'Zum Speichern bitte das Sicherungspasswort eingeben (einmal je Sitzung).', fields: [{ label: 'Passwort', type: 'password', value: '' }], ok: 'Weiter' });
+      if (!r) return false;
+      if (await pwHash(r[0], unb64(c.salt), c.iter) === c.hash) { ENC = { pw: r[0], salt: null, key: null }; break; }
+      toast('Falsches Sicherungspasswort.', 'warn');
+    }
+  }
+  if (!ENC.key) { ENC.salt = rnd(16); ENC.key = await aesKey(ENC.pw, ENC.salt, ENC_ITER); }
+  return true;
+}
+async function encBlob() {
+  const iv = rnd(12), data = new TextEncoder().encode(JSON.stringify(db));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, ENC.key, data);
+  const u = new Uint8Array(ct); let bin = ''; for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode(...u.subarray(i, i + 8192));
+  return new Blob([JSON.stringify({ format: ENC_FORMAT, v: 1, hinweis: 'Verschlüsselte Sicherung der Korrekturhilfe – nur mit dem Sicherungspasswort lesbar.', lastSaved: db.lastSaved, savedOn: db.savedOn,
+    kdf: { name: 'PBKDF2', hash: 'SHA-256', iter: ENC_ITER, salt: b64(ENC.salt) }, iv: b64(iv), data: btoa(bin) })], { type: 'application/json' });
+}
+async function decTry(d, pw) {
+  try { const key = await aesKey(pw, unb64(d.kdf.salt), d.kdf.iter); const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(d.iv) }, key, unb64(d.data)); return JSON.parse(new TextDecoder().decode(pt)); }
+  catch (e) { return null; }
+}
+async function decryptFile(d, name) {
+  if (!crypto.subtle) { toast('Verschlüsselte Dateien lassen sich in diesem Browser nicht öffnen.', 'bad'); return null; }
+  if (ENC.pw) { const x = await decTry(d, ENC.pw); if (x) return x; }
+  for (;;) {
+    const r = await dialog({ title: 'Verschlüsselte Sicherung', text: `„${esc(name)}“ ist mit einem Sicherungspasswort geschützt.`, fields: [{ label: 'Sicherungspasswort', type: 'password', value: '' }], ok: 'Öffnen' });
+    if (!r) return null;
+    const x = await decTry(d, r[0]);
+    if (x) { if (r[0] !== ENC.pw) await encSetPw(r[0]); return x; }   // Passwort der Datei gilt ab jetzt auch hier
+    toast('Falsches Passwort – die Datei lässt sich damit nicht öffnen.', 'warn');
+  }
+}
+async function encMenu() {
+  const c = encCfg();
+  if (!c) { if (await ensureEncKey()) toast('Sicherungspasswort festgelegt. Die nächste Sicherung wird verschlüsselt.'); return; }
+  const ch = await askChoice('Sicherungspasswort', `Gespeicherte Dateien, Tagessicherungen und Kopien sind mit dem Sicherungspasswort verschlüsselt (AES-256). Beim Öffnen einer Sicherung wird danach gefragt – auch am anderen Gerät.<br><br><span class="hint">Nach einer Änderung sind ältere Sicherungen weiterhin nur mit dem alten Passwort lesbar.</span>`,
+    [['close', 'Schließen'], ['change', 'Passwort ändern …', 'pri']]);
+  if (ch !== 'change') return;
+  const r = await dialog({ title: 'Sicherungspasswort ändern', fields: [{ label: 'Bisheriges Passwort', type: 'password', value: '' }], ok: 'Weiter' });
+  if (!r) return; if (await pwHash(r[0], unb64(c.salt), c.iter) !== c.hash) return toast('Das bisherige Passwort stimmt nicht.', 'warn');
+  const pw = await encNewPw('Neues Sicherungspasswort', 'Ab der nächsten Sicherung gilt das neue Passwort.'); if (!pw) return;
+  await encSetPw(pw); toast('Sicherungspasswort geändert. Jetzt speichern, damit die Datei das neue Passwort bekommt.');
+}
 /* ============================================================
    App-Sperre: beim Öffnen und nach einer Pause mit Face ID / Touch ID oder Passwort entsperren.
    Das Passwort wird nur als Prüfwert gespeichert (PBKDF2), nie im Klartext. Die Sperre schützt die
@@ -6309,6 +6404,8 @@ async function lockMenu() {
 
 load(); undoReset(); render(); loadDir();
 if (lockCfg()) lockNow(); else UNLOCKED = true;
+$('#btnLock').onclick = () => lockCfg() ? lockNow() : lockMenu();
+{ const upd = () => { const b = $('#btnLock'); if (b) b.title = lockCfg() ? 'App jetzt sperren' : 'App-Sperre einrichten (Face ID / Touch ID oder Passwort)'; }; upd(); setInterval(upd, 5000); }
 /* Start: dauerhaften Speicher erbitten (iPadOS räumt dann bei wenig Platz keine Daten der Web-App auf), Texte anpassen, Hinweise prüfen */
 (async () => { try { if (navigator.storage && navigator.storage.persist) PERSIST = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch (e) { } })();
 /* iPad: alle Drucken-Schaltflächen heißen „Als PDF speichern“ */
