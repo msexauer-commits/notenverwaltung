@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- iPad/iPhone: als Web-App vom Home-Bildschirm (Vollbild, eigenes Symbol) -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -745,6 +745,15 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid #c8cec9;border-bottom-
    bräuchte Safari zwei Fingertipps (der erste „überfährt“ nur).
    ============================================================ */
 html{-webkit-text-size-adjust:100%}
+/* iPad (Web-App vom Home-Bildschirm): iPadOS legt über den oberen Bildschirmrand einen Verlauf, der die
+   Titelzeile blass macht. Ein eigener, deckender Streifen in Höhe der Statusleiste schiebt die Titelzeile darunter. */
+@media screen{
+  html{background:var(--panel,#fff)}
+  #app{padding-top:env(safe-area-inset-top,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+  html.ios-app #app{padding-top:calc(env(safe-area-inset-top,0px) + 10px)}
+  html.ios-app header{position:relative;z-index:5;background:var(--panel,#fff);box-shadow:0 1px 0 var(--line)}
+  html.ios-app #app::before{content:"";position:fixed;left:0;right:0;top:0;height:calc(env(safe-area-inset-top,0px) + 10px);background:var(--panel,#fff);z-index:4;pointer-events:none}
+}
 @supports (height:100dvh){@media screen{#app{height:100dvh}}}
 /* iPad hochkant und schmale Fenster: Kopfzeile darf zweizeilig werden, Inhalt scrollt in sich */
 @media screen and (max-width:1050px){
@@ -6107,7 +6116,7 @@ window.addEventListener('beforeunload', onLeave);
    ============================================================ */
 var SEAT_PICK = null, CTL_SEAT = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '11.12.2026 · Tab';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '11.12.2026 · Titelzeile';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
@@ -6448,6 +6457,7 @@ if (IS_IOS) {
   const relabel = root => root.querySelectorAll && root.querySelectorAll('button').forEach(b => { const t = b.textContent.trim(); if (/^🖨\s*Drucken/.test(t)) { b.textContent = '📄 Als PDF speichern …'; b.title = 'Als PDF-Datei speichern'; } });
   relabel(document); new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && relabel(n.parentElement || n)))).observe(document.body, { childList: true, subtree: true });
 }
+if (IS_IOS && STANDALONE) document.documentElement.classList.add('ios-app');
 if (CAN_SHARE) { const b = $('#btnSave'); if (b) b.title = 'Sichern über das Teilen-Menü: „In Dateien sichern“ (iCloud Drive, OneDrive …)'; const o = $('#btnOpen'); if (o) o.title = 'Gesicherte Datei öffnen'; }
 if (IS_IOS && !STANDALONE) setTimeout(() => toast(`Tipp: Teilen › „Zum Home-Bildschirm“ – dann startet die Korrekturhilfe als App, und Safari löscht die Daten nicht nach sieben Tagen ohne Nutzung.`, 'warn'), 1200);
 setTimeout(() => { let seen = 0; try { seen = +localStorage.getItem(SEEN_KEY) || 0; } catch (e) { } if (seen && Date.now() - seen > 2 * 3600e3) checkResume(seen); else checkRemind(); }, 1500);
