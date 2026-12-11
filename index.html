@@ -769,6 +769,11 @@ html.locked #app,html.locked #toasts,html.locked #remind,html.locked #modal,html
 #lockScr input{width:100%;min-height:46px;font-size:17px;border-radius:10px;border:0;padding:0 14px;color:#1d2421;text-align:center}
 #lockScr .le{min-height:20px;color:#ffd6cc;font-size:14px}
 #lockScr form{width:100%;display:flex;flex-direction:column;gap:10px}
+#phoneNote{position:fixed;inset:0;z-index:210;background:var(--bg,#f4f5f2);display:flex;align-items:center;justify-content:center;padding:24px;font:15px/1.5 system-ui,-apple-system,sans-serif;color:#1d2421}
+#phoneNote .pb{max-width:360px;display:flex;flex-direction:column;gap:14px;text-align:center}
+#phoneNote h2{margin:0;font-size:20px}
+#phoneNote button{min-height:44px;border-radius:10px;font-size:15px}
+#phoneNote p{margin:0}
 body.ios #pPrint{display:none !important}
 #remind.on{display:flex}
 #remind .rt{flex:1 1 260px}
@@ -3903,13 +3908,33 @@ document.addEventListener('keydown', e => {
 });
 /* Tabulator: nächstes Punktefeld nach rechts, am Zeilenende weiter in der nächsten Zeile (Umschalt+Tab zurück).
    Auch für das iPad mit Tastatur, wo Safari Tab sonst nicht zum nächsten Feld bringt. */
-document.addEventListener('keydown', e => {
-  if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
-  const inp = e.target; if (!inp.matches || !inp.matches('#grid input.sc, #kgrid input.kin')) return;
+function tabMove(inp, back) {
   const all = $$(inp.matches('#grid *') ? '#grid input.sc' : '#kgrid input.kin').filter(x => !x.disabled && x.offsetParent);
-  const i = all.indexOf(inp), nx = all[i + (e.shiftKey ? -1 : 1)];
-  if (!nx) return;
-  e.preventDefault(); nx.focus(); nx.select?.(); if (nx.closest('.gridwrap') && typeof keepCellVisible === 'function') keepCellVisible(nx);
+  const nx = all[all.indexOf(inp) + (back ? -1 : 1)]; if (!nx) return false;
+  nx.focus(); nx.select?.(); if (nx.closest('.gridwrap') && typeof keepCellVisible === 'function') keepCellVisible(nx);
+  return true;
+}
+const isCell = el => el && el.matches && el.matches('#grid input.sc, #kgrid input.kin');
+let TAB_KD = 0;
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey || !isCell(e.target)) return;
+  TAB_KD = Date.now();
+  if (tabMove(e.target, e.shiftKey)) e.preventDefault();
+}, true);
+/* iPad mit Tastatur: Safari gibt die Tab-Taste in Eingabefeldern oft nicht als Tastendruck weiter, sondern
+   fügt ein Tabulatorzeichen ein bzw. meldet nur das Loslassen. Beides wird hier abgefangen. */
+document.addEventListener('beforeinput', e => {
+  if (!isCell(e.target) || typeof e.data !== 'string' || !e.data.includes('\t')) return;
+  e.preventDefault(); TAB_KD = Date.now(); tabMove(e.target, false);
+}, true);
+document.addEventListener('input', e => {
+  const t = e.target; if (!isCell(t) || !t.value.includes('\t')) return;
+  t.value = t.value.replace(/\t/g, ''); t.dispatchEvent(new Event('input', { bubbles: true }));
+  if (Date.now() - TAB_KD > 300) { TAB_KD = Date.now(); tabMove(t, false); }
+}, true);
+document.addEventListener('keyup', e => {
+  if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey || !isCell(e.target)) return;
+  if (Date.now() - TAB_KD > 1500) { TAB_KD = Date.now(); tabMove(e.target, e.shiftKey); }   // nur, wenn der Tastendruck selbst nicht ankam
 }, true);
 /* Auswahlleiste ++ / + / o / − / −− für die Skala: erscheint unter dem aktiven Feld */
 const pmPal = (() => {
@@ -6082,7 +6107,7 @@ window.addEventListener('beforeunload', onLeave);
    ============================================================ */
 var SEAT_PICK = null, CTL_SEAT = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '11.12.2026 · verschlüsselt';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '11.12.2026 · Tab';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
@@ -6404,6 +6429,15 @@ async function lockMenu() {
 
 load(); undoReset(); render(); loadDir();
 if (lockCfg()) lockNow(); else UNLOCKED = true;
+/* Handy: Hinweis, dass die Korrekturhilfe für iPad und PC gedacht ist (einmal je Sitzung wegklickbar) */
+{ const phone = /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent) || (TOUCH_UI && Math.min(screen.width, screen.height) < 600);
+  let seen = false; try { seen = sessionStorage.getItem('korrekturhilfe.phoneok') === '1'; } catch (e) { }
+  if (phone && !seen) {
+    const n = document.createElement('div'); n.id = 'phoneNote';
+    n.innerHTML = `<div class="pb"><h2>Für iPad und PC gedacht</h2><p>Die Korrekturhilfe ist für den großen Bildschirm von <b>iPad oder Computer</b> gebaut. Auf dem Handy sind Tabellen und Sitzplan zu klein, um sie sicher zu bedienen.</p><p class="hint">Daten, die hier eingegeben werden, liegen nur auf diesem Handy und nicht auf dem iPad oder PC.</p><button class="primary" id="pnClose">Verstanden – trotzdem öffnen</button></div>`;
+    document.body.appendChild(n);
+    $('#pnClose').onclick = () => { try { sessionStorage.setItem('korrekturhilfe.phoneok', '1'); } catch (e) { } n.remove(); };
+  } }
 $('#btnLock').onclick = () => lockCfg() ? lockNow() : lockMenu();
 { const upd = () => { const b = $('#btnLock'); if (b) b.title = lockCfg() ? 'App jetzt sperren' : 'App-Sperre einrichten (Face ID / Touch ID oder Passwort)'; }; upd(); setInterval(upd, 5000); }
 /* Start: dauerhaften Speicher erbitten (iPadOS räumt dann bei wenig Platz keine Daten der Web-App auf), Texte anpassen, Hinweise prüfen */
