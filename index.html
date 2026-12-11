@@ -1642,7 +1642,7 @@ async function editTeacher() {
   db.teacher = { ...T, name: r[0].trim(), kuerzel: r[1].trim() }; save(); teacherBtn(); render();
 }
 async function storageMenu() {
-  const c = await askChoice('Speichern & Sicherungen', CAN_SHARE ? iosStoreHtml() : `<b>Feste Datei, tägliche Sicherung:</b> Gespeichert wird immer in <span class="mono">${SAVE_NAME}</span> im Ordner dieser HTML-Datei:${monoBox(HTML_DIR)}${CAN_DIR && DIR ? `Zugriff erteilt für „<b>${esc(DIR.name)}</b>“. ` : CAN_DIR ? 'Der Zugriff wird beim ersten Speichern einmalig bestätigt. ' : '<b>Dieser Browser kann nicht in Ordner speichern</b> – es wird jeweils eine Datei in den Download-Ordner geladen (für Ordner und Tagessicherung Chrome oder Edge verwenden). '}Zusätzlich entsteht bei jedem Speichern im Unterordner „${BACKUP_DIR}“ eine Tagessicherung, z. B. <span class="mono">${backupName()}</span> – am selben Tag wird sie aktualisiert, an jedem neuen Tag entsteht eine weitere. Alte Sicherungen bei Bedarf von Hand löschen.<br><br>Zum Wiederherstellen „Öffnen … → Andere Datei / Sicherung“ wählen. Zwischen dem Speichern merkt sich der Browser alle Eingaben automatisch; Strg+S speichert in die Datei.`,
+  const c = await askChoice('Speichern & Sicherungen', CAN_SHARE ? iosStoreHtml() : `<b>Feste Datei, tägliche Sicherung:</b> Gespeichert wird immer in <span class="mono">${SAVE_NAME}</span> im Ordner dieser HTML-Datei:${monoBox(HTML_DIR)}${CAN_DIR && DIR ? `Zugriff erteilt für „<b>${esc(DIR.name)}</b>“. ` : CAN_DIR ? 'Der Zugriff wird beim ersten Speichern einmalig bestätigt. ' : '<b>Dieser Browser kann nicht in Ordner speichern</b> – es wird jeweils eine Datei in den Download-Ordner geladen (für Ordner und Tagessicherung Chrome oder Edge verwenden). '}Zusätzlich entsteht bei jedem Speichern im Unterordner „${BACKUP_DIR}“ eine Tagessicherung, z. B. <span class="mono">${backupName()}</span> – am selben Tag wird sie aktualisiert, an jedem neuen Tag entsteht eine weitere. Alte Sicherungen bei Bedarf von Hand löschen.<br><br>Zum Wiederherstellen „Öffnen … → Andere Datei / Sicherung“ wählen. Zwischen dem Speichern merkt sich der Browser alle Eingaben automatisch; Strg+S speichert in die Datei.<br><br><span class="hint">Version der Korrekturhilfe: <b>${APP_VER}</b></span>`,
     [['close', 'Schließen'], ['lock', lockCfg() ? 'App-Sperre (an) …' : 'App-Sperre einrichten …'], ['encpw', encCfg() ? 'Sicherungspasswort …' : 'Sicherungspasswort festlegen …'], ['teacher', 'Lehrkraft (Name, Kürzel) …'], ...(CAN_DIR ? [['dir', 'Ordnerzugriff neu bestätigen …']] : []), ['copy', 'Kopie herunterladen'], ['clear', 'Browser-Zwischenspeicher leeren …', 'danger']]);
   if (c === 'dir') saveFile(true);
   if (c === 'teacher') return editTeacher();
@@ -6082,7 +6082,7 @@ function renderHelp() {
       <h4>Version vom 22.11.2026</h4>
       <p>Ausgangsversion: Lerngruppen und Schuljahre, Bewertung mit Punkten, Kommentare, Kategorien und Gewichte, Jahresübersicht, Ausdruck und PDF, Speichern mit Tagessicherung.</p>`]
   ];
-  $('#main').innerHTML = `<div class="help"><div class="view-head"><h2>Anleitung</h2><span class="sub">So funktioniert die Korrekturhilfe</span><div style="flex:1"></div><button id="hBack">Zurück</button></div>
+  $('#main').innerHTML = `<div class="help"><div class="view-head"><h2>Anleitung</h2><span class="sub">So funktioniert die Korrekturhilfe · Version ${APP_VER}</span><div style="flex:1"></div><button id="hBack">Zurück</button></div>
     <nav class="htoc">${S.map(([id, t], i) => `<a href="#h-${id}">${i + 1}. ${t}</a>`).join('')}</nav>
     ${S.map(([id, t, body], i) => `<section class="card hsec" id="h-${id}"><h3>${i + 1}. ${t}</h3>${body}</section>`).join('')}</div>`;
   /* Schnellverweise bleiben beim Scrollen oben stehen; das gerade sichtbare Kapitel ist hervorgehoben */
@@ -6163,7 +6163,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '11.12.2026 · Zeiträume';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '11.12.2026 · Zeiträume 2';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
