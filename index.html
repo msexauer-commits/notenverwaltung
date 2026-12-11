@@ -2695,8 +2695,34 @@ function totLabel(g, mss, note) {
   if (mode === 'PM') return { v: PM_OF(mr), n: NOTE_OF(mr), tip };
   return { v: fmt(mss, 1), n: NOTE_OF(mr), tip };
 }
-function oralStat(g, sid) {
-  const L = oralOf(g).lessons;
+/* Zeiträume der mündlichen Bewertung (z. B. Halbjahre): g.oral.periods = [{ id, name, from, to }] (ISO-Datum) */
+const oralPeriods = g => (oralOf(g).periods ||= []);
+const periodById = (g, pid) => pid ? oralPeriods(g).find(p => p.id === pid) || null : null;
+const inPeriod = (l, P) => !P || ((!P.from || (l.date || '') >= P.from) && (!P.to || (l.date || '') <= P.to));
+const periodLessons = (g, pid) => { const P = periodById(g, pid); return oralOf(g).lessons.filter(l => inPeriod(l, P)); };
+const periodTxt = P => P ? `${P.name}${P.from || P.to ? ` (${P.from ? fmtDate(P.from).replace(/^\S+ /, '') : '…'} – ${P.to ? fmtDate(P.to).replace(/^\S+ /, '') : '…'})` : ''}` : 'alle Stunden';
+/* Zeiträume festlegen: je Zeile „Name | von | bis“ (Datum TT.MM.JJJJ) */
+async function editPeriods(g, done) {
+  const PS = oralPeriods(g), de = d => d ? d.split('-').reverse().join('.') : '';
+  let txt = PS.map(P => `${P.name} | ${de(P.from)} | ${de(P.to)}`).join('\n');
+  if (!txt) { const y = (db.years.find(y => y.groups.includes(g)) || {}).name || '', m = String(y).match(/(20\d\d)/), Y = m ? +m[1] : (new Date().getMonth() >= 7 ? new Date().getFullYear() : new Date().getFullYear() - 1);
+    txt = `1. Halbjahr | 01.08.${Y} | 31.01.${Y + 1}\n2. Halbjahr | 01.02.${Y + 1} | 31.07.${Y + 1}`; }
+  const r = await dialog({ title: 'Zeiträume der mündlichen Bewertung', text: 'Je Zeile ein Zeitraum: <b>Name | von | bis</b> (Datum TT.MM.JJJJ). Stunden zählen zu einem Zeitraum, wenn ihr Datum darin liegt. Zeiträume dürfen sich überschneiden (z. B. Halbjahre und Quartale). Vorgeschlagen sind die Halbjahre des Schuljahres.',
+    fields: [{ label: 'Zeiträume', type: 'textarea', rows: 6, value: txt }], ok: 'Übernehmen', wide: true });
+  if (r == null) return;
+  const iso = t => { const m = String(t || '').trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/); if (!m) return ''; const Y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; return `${Y}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`; };
+  const out = [], bad = [];
+  r[0].split('\n').map(x => x.trim()).filter(Boolean).forEach(line => { const [n, f, t] = line.split('|').map(x => (x || '').trim());
+    const from = iso(f), to = iso(t); if (!n || (f && !from) || (t && !to) || (from && to && from > to)) { bad.push(line); return; }
+    const old = PS.find(P => P.name === n); out.push({ id: old ? old.id : uid(), name: n, from, to }); });
+  if (bad.length) { toast('Nicht verstanden (bitte „Name | TT.MM.JJJJ | TT.MM.JJJJ“): ' + bad.map(esc).join('; '), 'warn'); return; }
+  const gone = PS.filter(P => !out.some(o => o.id === P.id)), usedGone = gone.filter(P => cats(g).some(c => c.oralP === P.id));
+  if (usedGone.length && !await confirmDlg('Zeitraum entfernen', `Der Zeitraum ${usedGone.map(P => '„' + esc(P.name) + '“').join(', ')} wird in der Gesamtbewertung verwendet. Die betroffene Kategorie zählt danach den Ø aller Stunden.`, 'Trotzdem entfernen')) return;
+  usedGone.forEach(P => cats(g).filter(c => c.oralP === P.id).forEach(c => delete c.oralP));
+  oralOf(g).periods = out; save(); done && done();
+}
+function oralStat(g, sid, pid) {
+  const L = periodLessons(g, pid);
   const ms = L.map(l => (l.marks || {})[sid]).filter(x => x && x !== 'f');
   const f = L.filter(l => (l.marks || {})[sid] === 'f').length;
   const mss = ms.length ? ms.reduce((a, y) => a + PM_MID[y], 0) / ms.length : null;
@@ -2713,7 +2739,7 @@ function oralLab(g, mss, note) {
   return fmt(mss, 1);
 }
 /* Wert der Sitzplan-Bewertung für die Gesamtbewertung: Ø in MSS-Punkten bzw. als Note */
-const oralVal = (g, sid, key) => { const st = oralStat(g, sid); if (st.mss == null) return null; return key === 'note' ? st.note : st.mss; };
+const oralVal = (g, sid, key, c) => { const st = oralStat(g, sid, c && c.oralP); if (st.mss == null) return null; return key === 'note' ? st.note : st.mss; };
 /* Kommentar zu einer Person in einer Stunde */
 async function oralNote(g, l, sid, done) {
   const st = g.students.find(x => x.id === sid); if (!st) return;
@@ -2876,7 +2902,7 @@ function renderSeat(g) {
   const placed = new Set(Object.values(S.at));
   let tot = {};
   if (tab === 'rate' && show.total) { const comp = Object.fromEntries(g.tests.map(t => [t.id, compute(t, g)]));
-    g.students.forEach((s, i) => { const w = key => weightedAll(g, t => { const r = comp[t.id].rows[i]; return r.present ? r[key] : null; }, () => oralVal(g, s.id, key)).total;
+    g.students.forEach((s, i) => { const w = key => weightedAll(g, t => { const r = comp[t.id].rows[i]; return r.present ? r[key] : null; }, c => oralVal(g, s.id, key, c)).total;
       const m = w('mss'); if (m != null) tot[s.id] = totLabel(g, m, w('note')); }); }
   const ext = S.seats.reduce((m, s) => { const z = seatSize(s); return { w: Math.max(m.w, s.x + z.w), h: Math.max(m.h, s.y + z.h) }; }, { w: 0, h: 0 });
   const W = Math.max(tab === 'edit' ? 30 : 10, ext.w + (tab === 'edit' ? 5 : 1)), H = Math.max(tab === 'edit' ? 18 : 4, ext.h + (tab === 'edit' ? 4 : 1));
@@ -2970,14 +2996,18 @@ function renderSeat(g) {
       <tbody>${grp.map(G => G.items.map((it, q) => { const m = (it.l.marks || {})[it.st.id]; return `<tr class="${q ? '' : 'gfirst'}">${q ? '' : `<td class="l" rowspan="${G.items.length}"><b>${esc(it.st.name)}</b><br><span class="hint">${G.items.length} Kommentar(e)</span></td>`}<td>${fmtDate(it.l.date)}</td><td class="l hint">${esc(it.l.topic || '')}</td><td style="${m && m !== 'f' ? `background:${symBg(m)}` : ''}">${m === 'f' ? '<span class="hint">fehlt</span>' : esc(m || '')}</td><td class="l cmtx" data-ecm="${it.l.id}|${it.st.id}" title="Klick: bearbeiten">${cmtHtml(it)}</td></tr>`; }).join('')).join('')}</tbody></table>
       ${items.length ? `<p class="hint">${items.length} Kommentar(e) bei ${grp.length} Person(en). Klick auf „Name“ bzw. „Datum“ kehrt die Reihenfolge um; Klick auf einen Kommentar bearbeitet ihn.</p>` : '<p class="hint">Noch keine Kommentare. Unter „Bewerten“ am Platz links oben auf das Kommentarsymbol klicken, um einen Kommentar zur Stunde einzutragen.</p>'}</div>`;
   } else {
-    const Ls = [...O.lessons].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-    body = `<div class="card ovcard"><table class="plain"><thead><tr><th class="l">Name</th>${Ls.map(l => `<th title="${esc(l.topic || '')}"><a href="#" data-golesson="${l.id}" style="color:inherit">${fmtDate(l.date).replace(/^\S+ /, '').slice(0, 6)}</a><button class="ovtog ovh" data-edlesson="${l.id}" title="Datum / Thema ändern">✎</button>${l.topic ? `<br><span class="hint">${esc(l.topic.slice(0, 14))}</span>` : ''}</th>`).join('')}<th class="sep">Anzahl</th><th>fehlt</th><th>Ø</th>${gNoMSS(g) || (g.defMode || 'MSS') === 'MSS' ? '' : '<th>≈ MSS</th>'}</tr></thead>
-      <tbody>${g.students.map(s => { const st = oralStat(g, s.id); return `<tr><td class="l">${esc(s.name)}</td>${Ls.map(l => { const m = (l.marks || {})[s.id]; return `<td style="${m && m !== 'f' ? `background:${symBg(m)}` : m === 'f' ? 'background:repeating-linear-gradient(135deg,#d5d9d6 0 5px,#eceeec 5px 10px)' : ''}" ${m === 'f' ? 'title="fehlt"' : ''}>${m === 'f' ? '<span class="hint">f</span>' : esc(m || '')}</td>`; }).join('')}<td class="num sep">${st.n || ''}</td><td class="num">${st.f || ''}</td><td><b>${st.sym}</b></td>${gNoMSS(g) || (g.defMode || 'MSS') === 'MSS' ? '' : `<td class="num">${st.mss == null ? '' : fmt(st.mss, 1)}</td>`}</tr>`; }).join('')}</tbody></table>
-      ${Ls.length ? '' : '<p class="hint">Noch keine Stunden bewertet.</p>'}
-      <p class="hint">Ø aus allen Bewertungen (++ = 14, + = 11, o = 8, − = 5, −− = 1 MSS-Punkte); „f“ = fehlt, zählt nicht. Klick auf ein Datum öffnet die Stunde im Sitzplan.</p></div>
-      <div class="oralcat oralfoot">${(() => { const oc = cats(g).find(c => c.oral); return oc
-        ? `✓ Die Ø-Werte gehen als Kategorie <b>„${esc(oc.name)}“</b>${oc.parentId ? ` (in „${esc(catPath(g, catById(g, oc.parentId)))}“)` : ''} mit Gewicht ${fmtP(oc.weight)} in die Gesamtbewertung ein – Anteil gesamt ${pctTxt(shares(g)[oc.id])}. <a href="#" id="oralCatEdit">Kategorien &amp; Gewichte …</a> · <a href="#" id="oralCatOff" class="hint">nicht mehr berücksichtigen</a>`
-        : `Die mündlichen Bewertungen zählen noch nicht zur Gesamtbewertung. <button class="primary small" id="oralCatOn">Als Kategorie in die Gesamtbewertung übernehmen</button>`; })()}</div>`;
+    sel.oralPer ||= {}; const PS = oralPeriods(g); let pid = sel.oralPer[g.id] || ''; if (pid && !periodById(g, pid)) pid = '';
+    const Ls = periodLessons(g, pid).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    const perBar = `<div class="card seatbar"><div class="row" style="align-items:flex-end;gap:10px;flex-wrap:wrap"><div class="field"><label>Zeitraum</label><select id="oralPer"><option value="">alle Stunden (${O.lessons.length})</option>${PS.map(P => `<option value="${P.id}" ${P.id === pid ? 'selected' : ''}>${esc(periodTxt(P))} – ${periodLessons(g, P.id).length} Stunde(n)</option>`).join('')}</select></div>
+      <button id="oralPerEdit">Zeiträume festlegen …</button>${PS.length ? '' : '<span class="hint">z. B. 1. und 2. Halbjahr – dann lässt sich der Ø je Zeitraum getrennt in die Gesamtbewertung übernehmen.</span>'}</div></div>`;
+    body = perBar + `<div class="card ovcard"><table class="plain"><thead><tr><th class="l">Name</th>${Ls.map(l => `<th title="${esc(l.topic || '')}"><a href="#" data-golesson="${l.id}" style="color:inherit">${fmtDate(l.date).replace(/^\S+ /, '').slice(0, 6)}</a><button class="ovtog ovh" data-edlesson="${l.id}" title="Datum / Thema ändern">✎</button>${l.topic ? `<br><span class="hint">${esc(l.topic.slice(0, 14))}</span>` : ''}</th>`).join('')}<th class="sep">Anzahl</th><th>fehlt</th><th>Ø</th>${gNoMSS(g) || (g.defMode || 'MSS') === 'MSS' ? '' : '<th>≈ MSS</th>'}</tr></thead>
+      <tbody>${g.students.map(s => { const st = oralStat(g, s.id, pid); return `<tr><td class="l">${esc(s.name)}</td>${Ls.map(l => { const m = (l.marks || {})[s.id]; return `<td style="${m && m !== 'f' ? `background:${symBg(m)}` : m === 'f' ? 'background:repeating-linear-gradient(135deg,#d5d9d6 0 5px,#eceeec 5px 10px)' : ''}" ${m === 'f' ? 'title="fehlt"' : ''}>${m === 'f' ? '<span class="hint">f</span>' : esc(m || '')}</td>`; }).join('')}<td class="num sep">${st.n || ''}</td><td class="num">${st.f || ''}</td><td><b>${st.sym}</b></td>${gNoMSS(g) || (g.defMode || 'MSS') === 'MSS' ? '' : `<td class="num">${st.mss == null ? '' : fmt(st.mss, 1)}</td>`}</tr>`; }).join('')}</tbody></table>
+      ${Ls.length ? '' : `<p class="hint">${pid ? 'In diesem Zeitraum gibt es noch keine Stunden.' : 'Noch keine Stunden bewertet.'}</p>`}
+      <p class="hint">${pid ? `Zeitraum ${esc(periodTxt(periodById(g, pid)))}: ` : ''}Ø aus allen Bewertungen (++ = 14, + = 11, o = 8, − = 5, −− = 1 MSS-Punkte); „f“ = fehlt, zählt nicht. Klick auf ein Datum öffnet die Stunde im Sitzplan.</p></div>
+      <div class="oralcat oralfoot">${(() => { const OC = cats(g).filter(c => c.oral), sh = shares(g), used = new Set(OC.map(c => c.oralP || ''));
+        const have = OC.map(oc => `<div>✓ <b>„${esc(oc.name)}“</b> – ${esc(periodTxt(periodById(g, oc.oralP)))}${oc.parentId ? ` · in „${esc(catPath(g, catById(g, oc.parentId)))}“` : ''} · Gewicht ${fmtP(oc.weight)} · Anteil gesamt ${pctTxt(sh[oc.id])} <a href="#" data-ocoff="${oc.id}" class="hint">nicht mehr berücksichtigen</a></div>`).join('');
+        const add = [{ id: '', name: 'alle Stunden' }, ...PS].filter(P => !used.has(P.id)).map(P => `<button class="${OC.length ? '' : 'primary '}small" data-ocon="${P.id}">${P.id ? `Ø ${esc(P.name)}` : 'Ø aller Stunden'} übernehmen</button>`).join(' ');
+        return `${have ? have + `<div style="margin-top:4px"><a href="#" id="oralCatEdit">Kategorien &amp; Gewichte …</a></div>` : 'Die mündlichen Bewertungen zählen noch nicht zur Gesamtbewertung.'}${add ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="hint">Als Kategorie in die Gesamtbewertung:</span> ${add}</div>` : ''}`; })()}</div>`;
   }
   $('#main').innerHTML = `<div class="view-head"><h2>${esc(g.name)}</h2><span class="sub">Sitzplan &amp; mündliche Bewertung</span>${tabs}</div>${body}`;
   const re = () => renderSeat(g);
@@ -3016,11 +3046,16 @@ function renderSeat(g) {
   if (tab === 'list') { stickyHeads();
     $$('[data-edlesson]').forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); const l = O.lessons.find(x => x.id === b.dataset.edlesson); if (!l) return;
       const r = await dialog({ title: 'Stunde bearbeiten', fields: [{ label: 'Datum', type: 'date', value: l.date }, { label: 'Thema (optional)', value: l.topic || '' }], ok: 'Speichern' }); if (!r) return; l.date = r[0] || l.date; l.topic = r[1].trim(); save(); re(); });
-    if ($('#oralCatOn')) $('#oralCatOn').onclick = () => { cats(g); g.categories.push({ id: uid(), name: 'Mündliche Mitarbeit', weight: 1, oral: true, oralW: 1, color: LABELS[g.categories.length % LABELS.length] }); save(); toast('Kategorie „Mündliche Mitarbeit“ angelegt – Gewicht und Lage unter Jahresübersicht › Kategorien & Gewichte.'); re(); };
+    $('#oralPer').onchange = e => { sel.oralPer[g.id] = e.target.value; saveSel(); re(); };
+    $('#oralPerEdit').onclick = () => editPeriods(g, re);
+    $$('[data-ocon]').forEach(b => b.onclick = () => { cats(g); const P = periodById(g, b.dataset.ocon);
+      const nm = P ? 'Mündliche Mitarbeit ' + P.name : 'Mündliche Mitarbeit';
+      g.categories.push({ id: uid(), name: nm, weight: 1, oral: true, oralW: 1, ...(P ? { oralP: P.id } : {}), color: LABELS[g.categories.length % LABELS.length] }); save();
+      toast(`Kategorie „${esc(nm)}“ angelegt – Gewicht und Lage (z. B. in einer Halbjahres-Kategorie) unter Jahresübersicht › Kategorien &amp; Gewichte.`); re(); });
     if ($('#oralCatEdit')) $('#oralCatEdit').onclick = e => { e.preventDefault(); sel.ovView ||= {}; sel.ovView[g.id] = 'edit'; go({ view: 'overview' }); };
-    if ($('#oralCatOff')) $('#oralCatOff').onclick = async e => { e.preventDefault(); const oc = cats(g).find(c => c.oral);
+    $$('[data-ocoff]').forEach(a => a.onclick = async e => { e.preventDefault(); const oc = catById(g, a.dataset.ocoff); if (!oc) return;
       if (!await confirmDlg('Nicht mehr berücksichtigen', `Kategorie „${esc(oc.name)}“ aus der Gesamtbewertung entfernen? Die Bewertungen im Sitzplan bleiben erhalten.${testsOf(g, oc.id).length || kids(g, oc.id).length ? ' Enthaltene Leistungsnachweise und Unterkategorien rücken eine Ebene nach oben.' : ''}`, 'Entfernen')) return;
-      testsOf(g, oc.id).forEach(t => t.catId = oc.parentId || ''); kids(g, oc.id).forEach(k => k.parentId = oc.parentId || null); g.categories = g.categories.filter(c => c !== oc); save(); re(); }; $$('[data-golesson]').forEach(a => a.onclick = e => { e.preventDefault(); sel.oralLesson[g.id] = a.dataset.golesson; sel.seatTab[g.id] = 'rate'; saveSel(); re(); }); return; }
+      testsOf(g, oc.id).forEach(t => t.catId = oc.parentId || ''); kids(g, oc.id).forEach(k => k.parentId = oc.parentId || null); g.categories = g.categories.filter(c => c !== oc); save(); re(); }); $$('[data-golesson]').forEach(a => a.onclick = e => { e.preventDefault(); sel.oralLesson[g.id] = a.dataset.golesson; sel.seatTab[g.id] = 'rate'; saveSel(); re(); }); return; }
   if (tab === 'edit') {
     $$('[data-pre]').forEach(i => i.onchange = () => { const k = i.dataset.pre; PR[k] = k === 'type' ? i.value : Math.max(0, Math.min(30, Math.round(numIn(i.value) ?? PR[k]))); saveSel(); re(); });
     $('#seatGen').onclick = async () => {
@@ -3220,7 +3255,7 @@ function renderOverview(g, root = null) {
   const fd = useMSS ? 1 : 2;
   const tint = (c, p = 12) => `color-mix(in srgb,${c} ${p}%,#fff)`;
   const cell = (t, r) => r.present ? `<td><span class="badge n${r.note}">${gradeTxt(t, r)}</span></td>` : '<td class="hint">–</td>';
-  const wFor = (i, key) => weightedAll(g, t => { const r = comp[t.id].rows[i]; return r.present ? r[key] : null; }, () => oralVal(g, g.students[i].id, key));
+  const wFor = (i, key) => weightedAll(g, t => { const r = comp[t.id].rows[i]; return r.present ? r[key] : null; }, c => oralVal(g, g.students[i].id, key, c));
   sel.ovView ||= {}; sel.ovStudent ||= {};
   const view = sel.ovView[g.id] || 'group';
   const si = Math.max(0, g.students.findIndex(s => s.id === sel.ovStudent[g.id]));
@@ -3241,7 +3276,7 @@ function renderOverview(g, root = null) {
         <td class="l">${swatches('data-ccol', c.id, c.color, false)}</td>
         <td class="l"><select data-cpar="${c.id}" title="übergeordnete Kategorie"><option value="">– oberste Ebene –</option>${catOptions(g, c.parentId, c)}</select></td>
         <td style="white-space:nowrap"><button class="small" data-csub="${c.id}" title="Unterkategorie anlegen">+ Unterkategorie</button>${cs.length > 1 ? ` <button class="small ghost danger" data-cdel="${c.id}" title="Kategorie löschen">✕</button>` : ''}</td></tr>
-      ${c.oral ? `<tr><td class="l" style="${pad(d + 1)};border-left:5px solid ${tint(c.color, 35)}"><span class="tlab" style="background:${c.color}"></span>Bewertungen im Sitzplan <span class="hint">(mündlich, Ø aller Stunden)</span></td>
+      ${c.oral ? `<tr><td class="l" style="${pad(d + 1)};border-left:5px solid ${tint(c.color, 35)}"><span class="tlab" style="background:${c.color}"></span>Bewertungen im Sitzplan <select data-op="${c.id}" style="margin-left:6px;max-width:220px" title="Welche Stunden zählen: alle oder ein Zeitraum">${[{ id: '', name: 'Ø aller Stunden' }, ...oralPeriods(g)].map(P => `<option value="${P.id}" ${(c.oralP || '') === P.id ? 'selected' : ''}>${P.id ? 'Ø ' + esc(periodTxt(P)) : P.name}</option>`).join('')}</select></td>
         <td>${stepper(`<input class="w" data-ow="${c.id}" value="${fmtP(c.oralW ?? 1)}">`)}</td><td class="num hint">${pctTxt(sh['oral:' + c.id])}</td><td class="l hint" colspan="3">aus „Sitzplan &amp; mündlich“ › Übersicht</td></tr>` : ''}
       ${ts.map(t => `<tr data-edt="${t.id}" data-edtc="${c.id}"><td class="l" style="${pad(d + 1)};border-left:5px solid ${tint(c.color, 35)}"><span class="edh" draggable="true" data-edh="t:${t.id}" title="Anfassen und ziehen: in eine andere Kategorie verschieben">⠿</span><span class="tlab" style="background:${tColor(g, t)}"></span>${esc(t.title)} <span class="hint">${fmtDate(t.date)}</span></td>
         <td>${stepper(`<input class="w" data-tw="${t.id}" value="${fmtP(t.weight)}">`)}</td><td class="num hint">${pctTxt(sh[t.id])}</td>
@@ -3278,7 +3313,7 @@ function renderOverview(g, root = null) {
     head += row + (lv === 0 ? `<th colspan="${noMSS ? 1 : 2}" rowspan="${D}" style="border-left:2px solid var(--line);vertical-align:bottom">${R ? 'Ø ' + esc(R.name) + ' (gewichtet)' : 'Gesamt (gewichtet)'}</th>` : '') + '</tr>';
   }
   const hideBtn = x => `<button class="ovtog ovh" data-ovcol="${colKey(x)}" title="Spalte ausblenden">◂</button>`;
-  head += `<tr><th class="l">Name</th>${cols.map(x => x.oral ? `<th data-ovsp="o:${x.oral.id}" style="border-top:3px solid ${x.oral.color};background:${tint(x.oral.color, 8)}">${hideBtn(x)}Sitzplan<br><span class="hint">mündlich${(x.oral.oralW ?? 1) !== 1 ? ' · ×' + fmtP(x.oral.oralW) : ''}</span></th>` : x.t
+  head += `<tr><th class="l">Name</th>${cols.map(x => x.oral ? `<th data-ovsp="o:${x.oral.id}" style="border-top:3px solid ${x.oral.color};background:${tint(x.oral.color, 8)}">${hideBtn(x)}Sitzplan<br><span class="hint">mündlich${x.oral.oralP && periodById(g, x.oral.oralP) ? ' · ' + esc(periodById(g, x.oral.oralP).name) : ''}${(x.oral.oralW ?? 1) !== 1 ? ' · ×' + fmtP(x.oral.oralW) : ''}</span></th>` : x.t
     ? `<th data-ovsp="t:${x.t.id}" style="border-top:3px solid ${tColor(g, x.t)};background:${tint(tColor(g, x.t), 8)}">${hideBtn(x)}${esc(x.t.title)}<br><span class="hint">${fmtDate(x.t.date)}${x.t.weight !== 1 ? ' · ×' + fmtP(x.t.weight) : ''}</span></th>`
     : `<th data-ovsp="c:${x.avg.id}" style="background:${tint(x.avg.color, 16)}">Ø ${esc(x.avg.name)}</th>`).join('')}${noMSS ? '' : '<th data-ovsp="gm" style="border-left:2px solid var(--line)">Ø MSS</th>'}<th data-ovsp="gn"${noMSS ? ' style="border-left:2px solid var(--line)"' : ''}>Ø Note</th></tr>`;
   /* Notenspiegel je Spalte – erscheint beim Überfahren der Kopfzeile */
@@ -3287,7 +3322,7 @@ function renderOverview(g, root = null) {
   const noteToMss = n => [0, 14, 11, 8, 5, 2, 0][Math.max(1, Math.min(6, Math.round(n)))];
   OVSP = {};
   cols.forEach(x => {
-    if (x.oral) { const ms = g.students.map(s => oralStat(g, s.id).mss).filter(q => q != null); OVSP['o:' + x.oral.id] = { title: 'Bewertungen im Sitzplan (mündlich)', sub: `${ms.length} Personen · Ø gerundet auf MSS-Punkte`, ...spOf('MSS', ms.map(clampM)) }; }
+    if (x.oral) { const ms = g.students.map(s => oralStat(g, s.id, x.oral.oralP).mss).filter(q => q != null); OVSP['o:' + x.oral.id] = { title: 'Bewertungen im Sitzplan (mündlich)', sub: `${ms.length} Personen · Ø gerundet auf MSS-Punkte`, ...spOf('MSS', ms.map(clampM)) }; }
     else if (x.t) { const cc = comp[x.t.id]; OVSP['t:' + x.t.id] = { title: x.t.title, sub: `${cc.part.length} von ${g.students.length} · Ø ${cc.part.length ? (x.t.mode === 'MSS' ? fmt(cc.avg.mss, 1) + ' MSS-Punkte' : 'Note ' + fmt(cc.avg.note, 2)) : '–'}`, ...spOf(x.t.mode, cc.part.map(r => r.mss)) }; }
     else { const v = g.students.map((_, i) => (useMSS ? wFor(i, 'mss') : wFor(i, 'note')).per[x.avg.id]).filter(q => q != null);
       OVSP['c:' + x.avg.id] = { title: 'Ø ' + x.avg.name, sub: `${v.length} Personen · gerundet auf ${useMSS ? 'MSS-Punkte' : 'ganze Noten'}`, ...spOf(useMSS ? 'MSS' : 'SI', v.map(q => useMSS ? clampM(q) : noteToMss(q))) }; }
@@ -3300,11 +3335,11 @@ function renderOverview(g, root = null) {
   const groupTable = `${hidBar}<div class="card ovcard"><table class="plain"><thead>${head}</thead>
     <tbody>${g.students.map((s, i) => {
       const wm = wFor(i, 'mss'), wn = wFor(i, 'note'), w = useMSS ? wm : wn;
-      return `<tr><td class="l"><a href="#" data-stud="${s.id}" style="color:inherit;text-decoration:none">${esc(s.name)}</a></td>${cols.map(x => x.oral ? (() => { const st = oralStat(g, s.id); return st.mss == null ? '<td class="hint">–</td>' : `<td title="${st.n} Bewertung(en)${st.f ? `, ${st.f}× gefehlt` : ''} · Ø ${fmt(st.mss, 1)} MSS-Punkte"><span class="badge n${NOTE_OF(Math.round(st.mss))}">${st.sym}</span></td>`; })() : x.t ? cell(x.t, comp[x.t.id].rows[i])
+      return `<tr><td class="l"><a href="#" data-stud="${s.id}" style="color:inherit;text-decoration:none">${esc(s.name)}</a></td>${cols.map(x => x.oral ? (() => { const st = oralStat(g, s.id, x.oral.oralP); return st.mss == null ? '<td class="hint">–</td>' : `<td title="${st.n} Bewertung(en)${st.f ? `, ${st.f}× gefehlt` : ''} · Ø ${fmt(st.mss, 1)} MSS-Punkte"><span class="badge n${NOTE_OF(Math.round(st.mss))}">${st.sym}</span></td>`; })() : x.t ? cell(x.t, comp[x.t.id].rows[i])
         : `<td class="num" style="background:${tint(x.avg.color, 10)}">${w.per[x.avg.id] == null ? '' : `<b>${fmt(w.per[x.avg.id], fd)}</b>`}</td>`).join('')}
         ${noMSS ? '' : `<td class="num" style="border-left:2px solid var(--line)"><b>${tot(wm) == null ? '' : fmt(tot(wm), 1)}</b></td>`}<td class="num"${noMSS ? ' style="border-left:2px solid var(--line)"' : ''}><b>${tot(wn) == null ? '' : fmt(tot(wn), 2)}</b></td></tr>`;
     }).join('')}</tbody>
-    <tfoot><tr><th class="l">Ø Lerngruppe</th>${cols.map(x => { if (x.oral) { const S = g.students.map(s => oralStat(g, s.id)).filter(q => q.mss != null), av = k => S.reduce((a, q) => a + q[k], 0) / S.length;   // Ø im Notensystem der Lerngruppe
+    <tfoot><tr><th class="l">Ø Lerngruppe</th>${cols.map(x => { if (x.oral) { const S = g.students.map(s => oralStat(g, s.id, x.oral.oralP)).filter(q => q.mss != null), av = k => S.reduce((a, q) => a + q[k], 0) / S.length;   // Ø im Notensystem der Lerngruppe
           return `<th class="num" title="${S.length ? `Ø ${fmt(av('mss'), 1)} MSS-Punkte · Ø Note ${fmt(av('note'), 2)}` : ''}">${S.length ? oralLab(g, av('mss'), av('note')) : ''}</th>`; } if (!x.t) return `<th style="background:${tint(x.avg.color, 16)}"></th>`; const cc = comp[x.t.id]; return `<th class="num">${cc.part.length ? (x.t.mode === 'MSS' ? fmt(cc.avg.mss, 1) : fmt(cc.avg.note, 2)) : ''}</th>`; }).join('')}${noMSS ? '' : '<th></th>'}<th></th></tr></tfoot>
     </table><p class="hint">Je Leistungsnachweis Anzeige gemäß Bewertungsart. ${noMSS ? 'Kategorie- und Gesamtdurchschnitte werden aus den Noten (1–6) gewichtet berechnet.' : 'Kategorie- und Gesamtdurchschnitte werden aus MSS-Punkten bzw. Noten (1–6) gewichtet berechnet.'} Ein Klick auf einen Namen öffnet die Einzelansicht.</p></div>`;
 
@@ -3329,8 +3364,8 @@ function renderOverview(g, root = null) {
         }).join('')}</tbody></table>` : '';
       if (!c) return ts.length ? `<div class="card sv-cat" style="--cc:#9aa39e"><h3><span>Ohne Kategorie (oberste Ebene)</span><small>jeweils mit eigenem Gewicht neben den Kategorien</small></h3>${tbl}</div>` : '';
       const sub = kids(g, c.id).map(k => block(k, d + 1)).join('');
-      const so = c.oral ? oralStat(g, g.students[si].id) : null;
-      const oralLine = c.oral ? `<div class="sv-oral"><b>Bewertungen im Sitzplan</b> (mündlich${(c.oralW ?? 1) !== 1 ? ', Gewicht ' + fmtP(c.oralW) : ''}): ${so.n ? `${so.n} Bewertung(en) · Ø <span class="badge n${NOTE_OF(Math.round(so.mss))}">${so.sym}</span>${noMSS || (g.defMode || 'MSS') === 'MSS' ? '' : ` = ${fmt(so.mss, 1)} MSS-Punkte`}` : 'noch keine Bewertung'}${so.f ? ` · ${so.f}× gefehlt` : ''} <a href="#" data-goseat="1" class="hint">→ Sitzplan</a>${opt.oc ? ocList() : ''}</div>` : '';
+      const so = c.oral ? oralStat(g, g.students[si].id, c.oralP) : null;
+      const oralLine = c.oral ? `<div class="sv-oral"><b>Bewertungen im Sitzplan</b> (mündlich${c.oralP && periodById(g, c.oralP) ? ', ' + esc(periodById(g, c.oralP).name) : ''}${(c.oralW ?? 1) !== 1 ? ', Gewicht ' + fmtP(c.oralW) : ''}): ${so.n ? `${so.n} Bewertung(en) · Ø <span class="badge n${NOTE_OF(Math.round(so.mss))}">${so.sym}</span>${noMSS || (g.defMode || 'MSS') === 'MSS' ? '' : ` = ${fmt(so.mss, 1)} MSS-Punkte`}` : 'noch keine Bewertung'}${so.f ? ` · ${so.f}× gefehlt` : ''} <a href="#" data-goseat="1" class="hint">→ Sitzplan</a>${opt.oc ? ocList() : ''}</div>` : '';
       const empty = !ts.length && !sub && !c.oral ? '<p class="hint">Noch keine Leistungsnachweise in dieser Kategorie.</p>' : '';
       return `<div class="${d ? 'sv-sub' : 'card sv-cat'}" style="--cc:${c.color}"><h3><span><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</span><small>Gewicht ${fmtP(c.weight)} · Anteil gesamt ${pctTxt(sh[c.id])}</small></h3>
         ${oralLine}${tbl}${sub}${empty}
@@ -3387,6 +3422,7 @@ function renderOverview(g, root = null) {
   $$('[data-tcolo]').forEach(i => i.onclick = () => { const t = g.tests.find(x => x.id === i.dataset.tcolo); if (i.dataset.col) t.color = i.dataset.col; else delete t.color; redraw(); });
   $$('[data-cname]').forEach(i => i.onchange = () => { const c = catById(g, i.dataset.cname); c.name = i.value.trim() || c.name; redraw(); });
   $$('[data-cw]').forEach(i => i.onchange = () => { const v = numIn(i.value); if (v != null) catById(g, i.dataset.cw).weight = v; redraw(); });
+  $$('[data-op]').forEach(i => i.onchange = () => { const c = catById(g, i.dataset.op); if (i.value) c.oralP = i.value; else delete c.oralP; redraw(); });
   $$('[data-ow]').forEach(i => i.onchange = () => { const v = numIn(i.value); if (v != null) catById(g, i.dataset.ow).oralW = v; redraw(); });
   $$('[data-goseat]').forEach(a => a.onclick = e => { e.preventDefault(); sel.seatTab ||= {}; sel.seatTab[g.id] = 'list'; go({ view: 'seat' }); });
   $$('[data-tw]').forEach(i => i.onchange = () => { const v = numIn(i.value); if (v != null) g.tests.find(t => t.id === i.dataset.tw).weight = v; redraw(); });
@@ -4298,7 +4334,7 @@ function extraGrades(g, t, o) {
   }
   const comp = Object.fromEntries(g.tests.map(x => [x.id, compute(x, g)]));
   g.students.forEach((st, i) => {
-    const W = key => weightedAll(g, x => { const r = comp[x.id].rows[i]; return r && r.present ? r[key] : null; }, () => oralVal(g, st.id, key));
+    const W = key => weightedAll(g, x => { const r = comp[x.id].rows[i]; return r && r.present ? r[key] : null; }, c => oralVal(g, st.id, key, c));
     const m = W('mss'), n = W('note'), cid = src.startsWith('c:') ? src.slice(2) : null;
     const mv = cid ? m.per[cid] : m.total, nv = cid ? n.per[cid] : n.total;
     if (mv != null) out[st.id] = pre(totLabel(g, mv, nv).v);
@@ -5917,7 +5953,8 @@ function renderHelp() {
       <p><b>Drucken:</b> „🖨 Drucken …“ (beim Bearbeiten und beim Bewerten) druckt den Sitzplan auf eine Seite <b>A4 quer</b> – auf die Seite eingepasst, mit Tafel und Blickrichtung. Wählbar ist der Inhalt: <b>nur Namen</b>, <b>mit Bewertung der Stunde</b> (die gerade gewählte; „fehlt“ grau schraffiert), <b>mit Ø aller Stunden</b> (mit Anzahl) oder <b>mit leeren Feldern</b> zum Eintragen von Hand; dazu farbig oder schwarz-weiß, wahlweise die Kommentare der Stunde unter dem Plan und als PDF speichern.</p>
       ${fig('seatprint', 'Ausdruck des Sitzplans mit der Bewertung einer Stunde und ihren Kommentaren (A4 quer).', 640)}
       <p><b>In die Gesamtbewertung übernehmen:</b> In der Übersicht steht am unteren Rand – beim Scrollen immer sichtbar – die Leiste zur Gesamtbewertung. Dort legt <b>„Als Kategorie in die Gesamtbewertung übernehmen“</b> die Kategorie <b>„Mündliche Mitarbeit“</b> an (🪑 Sitzplan). Ihr Wert für jede Person ist der Ø aller Bewertungen im Sitzplan in MSS-Punkten (für „Ø Note“ auf die Note gerundet). Sie verhält sich wie jede andere Kategorie: unter „Kategorien &amp; Gewichte“ umbenennen, Farbe wählen, <b>Gewicht</b> festlegen und – über „gehört zu“ oder per Ziehen – als <b>Unterkategorie</b> einordnen (z. B. in „Sonstige Leistungen“). Dort steht unter ihr die Zeile „Bewertungen im Sitzplan“ mit eigenem Gewicht; legt man zusätzlich Leistungsnachweise in diese Kategorie, werden sie damit gemittelt. In der Jahresübersicht erscheint eine Spalte „Sitzplan mündlich“ (mit Notenspiegel beim Überfahren), in der Einzelansicht eine Zeile mit Anzahl, Ø und Fehlzeiten. „nicht mehr berücksichtigen“ entfernt die Kategorie wieder – die Bewertungen im Sitzplan bleiben.</p>
-      ${fig('oralov', 'Jahresübersicht mit der Kategorie „Mündliche Mitarbeit“ als Unterkategorie der Hausaufgabenüberprüfungen: Spalte „Sitzplan mündlich“ mit dem Ø der Bewertungen im Sitzplan.', 760)}`],
+      ${fig('oralov', 'Jahresübersicht mit der Kategorie „Mündliche Mitarbeit“ als Unterkategorie der Hausaufgabenüberprüfungen: Spalte „Sitzplan mündlich“ mit dem Ø der Bewertungen im Sitzplan.', 760)}      <h4>Zeiträume (z. B. Halbjahre)</h4>
+      <p>In der Ansicht <b>Übersicht</b> legt „Zeiträume festlegen …“ Zeiträume an – je Zeile <i>Name | von | bis</i>; vorgeschlagen sind die beiden Halbjahre des Schuljahres. Oben wählt „Zeitraum“, welche Stunden Tabelle und Ø zeigen. Unten lässt sich der Ø <b>je Zeitraum</b> als eigene Kategorie in die Gesamtbewertung übernehmen (z. B. „Mündliche Mitarbeit 1. Halbjahr“ und „… 2. Halbjahr“); unter Jahresübersicht › Kategorien &amp; Gewichte kann jede Sitzplan-Kategorie einem Zeitraum oder allen Stunden zugeordnet und in eine passende Kategorie (z. B. „1. Halbjahr“) gezogen werden.</p>`],
     ['dnd', 'Verschieben per Drag & Drop', `
       <div class="hcols">${fig('side', 'Seitenleiste: Kategorien mit farbigem Dreieck (ein-/ausklappen), Leistungsnachweise mit Punkt.', 220)}<div>
       <ul><li><b>Lerngruppen</b>: Kopf auf eine andere Lerngruppe ziehen (obere Hälfte = davor, untere = dahinter).</li>
@@ -5944,6 +5981,7 @@ function renderHelp() {
       <h4>Version vom 11.12.2026 (iPad)</h4>
       <ul><li><b>iPad als Web-App</b> vom Home-Bildschirm: Speichern über das Teilen-Menü („In Dateien sichern“), Öffnen aus der Dateien-App, dauerhafter Speicher.</li>
       <li><b>Erinnerung</b> an die Sicherung; <b>Warnung beim Öffnen</b>, wenn Gerät und Datei unterschiedlich aktuell sind; Hinweis nach längerer Pause.</li>
+      <li><b>Zeiträume für die mündliche Bewertung</b> (Sitzplan › Übersicht › „Zeiträume festlegen …“, z. B. Halbjahre): Ø je Zeitraum anzeigen und getrennt als Kategorie in die Gesamtbewertung übernehmen; unter Kategorien &amp; Gewichte je Sitzplan-Kategorie wählbar.</li>
       <li><b>App-Sperre</b> mit Face ID / Touch ID oder Passwort; Schloss in der Titelleiste sperrt sofort.</li>
       <li><b>Verschlüsselte Sicherung</b> mit Sicherungspasswort (mindestens 6 Zeichen, Buchstaben und Ziffern).</li>
       <li>Am PC bleiben Eingabefelder schmal, ohne Schieberegler; im Sitzplan werden Namen wie gewohnt gezogen.</li>
@@ -6125,7 +6163,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '11.12.2026 · Regler Sitzplan';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '11.12.2026 · Zeiträume';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
