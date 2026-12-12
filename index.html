@@ -6219,7 +6219,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '12.12.2026 · Entsperren';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '12.12.2026 · Entsperren 2';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
@@ -6523,7 +6523,7 @@ function lockNow() {
   if ($('#lockScr')) return;
   const L = document.createElement('div'); L.id = 'lockScr';
   L.innerHTML = `<div class="lb"><div class="li">🔒</div><h2>Korrekturhilfe gesperrt</h2>
-    ${c.cred ? '<button type="button" id="lkBio">Mit ' + BIO + ' entsperren</button>' : ''}
+    ${c.cred ? '<button type="button" id="lkBio">Mit ' + BIO + ' entsperren</button><span id="lkHint" style="font-size:12.5px;color:#d6ebe4;margin-top:-6px">Die Abfrage nennt die Webadresse – es wird nichts übertragen.</span>' : ''}
     <form id="lkForm" autocomplete="off"><input type="password" id="lkPw" placeholder="Passwort" autocomplete="current-password" enterkeyhint="go"><button type="submit">Entsperren</button></form>
     <div class="le" id="lkErr"></div><button type="button" class="sec" id="lkForgot">Passwort vergessen …</button></div>`;
   document.body.appendChild(L);
@@ -6537,7 +6537,7 @@ function lockNow() {
     try { Object.keys(localStorage).filter(k => k.startsWith('korrekturhilfe') || k.startsWith('kh_')).forEach(k => localStorage.removeItem(k)); } catch (x) { }
     try { indexedDB.deleteDatabase('korrekturhilfe'); } catch (x) { }
     window.removeEventListener('beforeunload', onLeave); window.removeEventListener('pagehide', flushLocal); location.reload(); };
-  if (c.cred) bioAvailable().then(ok => { if (!ok) $('#lkBio')?.remove(); });   // hier nicht möglich (z. B. Datei vom Rechner geöffnet) → nur Passwort
+  if (c.cred) bioAvailable().then(ok => { if (!ok) { $('#lkBio')?.remove(); $('#lkHint')?.remove(); } });   // hier nicht möglich (z. B. Datei vom Rechner geöffnet) → nur Passwort
   if (!c.cred) setTimeout(() => $('#lkPw')?.focus(), 100);
 }
 function unlock() { UNLOCKED = true; $('#lockScr')?.remove(); document.documentElement.classList.remove('locked'); setTimeout(() => { fitGrid?.(); stickyHeads?.(); }, 0); }
@@ -6554,7 +6554,7 @@ document.addEventListener('visibilitychange', () => {
 async function lockMenu() {
   const c = lockCfg(), bio = await bioAvailable();
   if (!c) {
-    const r = await dialog({ title: 'App-Sperre einrichten', text: `Beim Öffnen der Korrekturhilfe und nach einer Pause muss sie entsperrt werden${bio ? ' – mit ' + BIO + ' oder dem Passwort' : ' – mit einem Passwort'}. Das Passwort wird gebraucht, falls ${bio ? '' + BIO + ' nicht klappt' : 'jemand anderes das Gerät nutzt'}. <b>Ohne Passwort kommt man nur noch durch Löschen aller Daten auf diesem Gerät wieder hinein</b> – vorher sichern!`,
+    const r = await dialog({ title: 'App-Sperre einrichten', text: `Beim Öffnen der Korrekturhilfe und nach einer Pause muss sie entsperrt werden${bio ? ' – mit ' + BIO + ' oder dem Passwort' : ' – mit einem Passwort'}. Das Passwort wird gebraucht, falls ${bio ? '' + BIO + ' nicht klappt' : 'jemand anderes das Gerät nutzt'}. <b>Ohne Passwort kommt man nur noch durch Löschen aller Daten auf diesem Gerät wieder hinein</b> – vorher sichern!${bio ? `<br><br><span class="hint">Hinweis: Die Abfrage von ${BIO} nennt die Webadresse der Seite (z. B. „${esc(location.hostname)}“). Das ist bei Passkeys immer so – es wird dabei nichts übertragen; die Bestätigung bleibt auf diesem Gerät.</span>` : ''}`,
       fields: [{ label: 'Passwort (mindestens 4 Zeichen)', type: 'password', value: '' }, { label: 'Passwort wiederholen', type: 'password', value: '' },
         { label: 'Sperren nach einer Pause von', type: 'select', value: '5', options: [{ value: '0', label: 'sofort' }, { value: '1', label: '1 Minute' }, { value: '5', label: '5 Minuten' }, { value: '15', label: '15 Minuten' }, { value: '60', label: '1 Stunde' }] },
         ...(bio ? [{ label: '', type: 'checkbox', value: true, text: 'zusätzlich ' + BIO + ' verwenden' }] : [])], ok: 'Sperre einrichten' });
