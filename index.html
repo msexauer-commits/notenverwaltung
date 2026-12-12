@@ -1482,10 +1482,12 @@ const HTML_PATH = (() => { try { return decodeURIComponent(location.pathname); }
 const HTML_NAME = HTML_PATH.split('/').pop() || '';
 const HTML_DIR = (() => { let p = HTML_PATH.slice(0, HTML_PATH.length - HTML_NAME.length).replace(/\/$/, ''); if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1).replace(/\//g, '\\'); else if (location.host) p = '\\\\' + location.host + p.replace(/\//g, '\\'); return p || '(unbekannt)'; })();
 const DIR_KEY = 'dir:' + HTML_PATH;
+/* Aus einer Webadresse geöffnet (z. B. GitHub Pages): Der Speicherordner ist frei gewählt und nicht der Ordner der HTML-Datei. Der Browser verrät nur den Ordnernamen, nicht den ganzen Pfad. */
+const LOCAL_HTML = location.protocol === 'file:';
 const CAN_DIR = !!window.showDirectoryPicker;
 async function loadDir() { if (CAN_DIR) { DIR = (await idbGet(DIR_KEY)) || null; DIR_OK = !!(await idbGet(DIR_KEY + ':ok')); updateFileBadge(); } }
 async function dirPermission(d) { try { let p = await d.queryPermission({ mode: 'readwrite' }); if (p !== 'granted') p = await d.requestPermission({ mode: 'readwrite' }); return p === 'granted'; } catch (e) { return false; } }
-async function dirHasHtml(d) { if (!HTML_NAME) return true; try { await d.getFileHandle(HTML_NAME); return true; } catch (e) { return false; } }
+async function dirHasHtml(d) { if (!HTML_NAME || !LOCAL_HTML) return true; try { await d.getFileHandle(HTML_NAME); return true; } catch (e) { return false; } }
 function askChoice(title, html, opts) {
   return new Promise(res => {
     const m = $('#modal'), box = $('.box', m); box.classList.remove('wide');
@@ -1505,7 +1507,7 @@ function toast(html, kind = '') {
 const monoBox = p => `<div class="mono" style="margin:6px 0;padding:6px 8px;background:#f3f5f4;border-radius:4px;word-break:break-all">${esc(p)}</div>`;
 async function chooseDir(reason) {
   for (;;) {
-    const c = await askChoice('Speicherort bestätigen', `${reason}<br><br>Gespeichert wird immer im <b>Ordner dieser Korrekturhilfe</b>:${monoBox(HTML_DIR)}Dort liegt die Datei <span class="mono">${saveName()}</span>, die Tagessicherungen im Unterordner <b>„${BACKUP_DIR}“</b>.<br><br>Aus Sicherheitsgründen darf ein Browser nicht selbst in Ordner schreiben. Bitte im folgenden Fenster genau <b>diesen Ordner</b> auswählen und den Zugriff erlauben. Das ist nur einmal nötig.`, [['cancel', 'Abbrechen'], ['ok', 'Ordner auswählen …', 'pri']]);
+    const c = await askChoice('Speicherort bestätigen', `${reason}<br><br>${LOCAL_HTML ? `Gespeichert wird immer im <b>Ordner dieser Korrekturhilfe</b>:${monoBox(HTML_DIR)}` : 'Bitte einen <b>Ordner auf diesem Rechner</b> wählen, z. B. in OneDrive oder iCloud Drive, damit auch das iPad darauf zugreifen kann. '}Dort liegt die Datei <span class="mono">${saveName()}</span>, die Tagessicherungen im Unterordner <b>„${BACKUP_DIR}“</b>.<br><br>Aus Sicherheitsgründen darf ein Browser nicht selbst in Ordner schreiben. Bitte im folgenden Fenster genau <b>diesen Ordner</b> auswählen und den Zugriff erlauben. Das ist nur einmal nötig.`, [['cancel', 'Abbrechen'], ['ok', 'Ordner auswählen …', 'pri']]);
     if (c !== 'ok') return null;
     let d; try { d = await window.showDirectoryPicker({ id: 'korrekturhilfe', mode: 'readwrite' }); } catch (e) { if (e && e.name === 'AbortError') return null; throw e; }
     DIR_OK = await dirHasHtml(d);
@@ -1649,10 +1651,10 @@ function fitBadgePath() {
 window.addEventListener('resize', () => fitBadgePath());
 function updateFileBadge() {
   const b = $('#fileBadge'); if (!b) return;
-  const path = CAN_DIR ? (DIR && !DIR_OK ? '…\\' + DIR.name : HTML_DIR) : '';
+  const path = CAN_DIR ? (LOCAL_HTML ? (DIR && !DIR_OK ? '…\\' + DIR.name : HTML_DIR) : DIR ? DIR.name : '') : '';
   const sep = path.includes('\\') ? '\\' : '/';
   const when = db.lastSaved ? new Date(db.lastSaved).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-  b.title = (path ? `Speicherordner: ${path}\nDatei: ${saveName()}\nTagessicherungen: ${path}${sep}${BACKUP_DIR}${DIR ? '' : '\nDer Ordnerzugriff wird beim ersten Speichern einmalig bestätigt.'}` : 'Dieser Browser speichert per Download.') + (when ? `\nZuletzt gespeichert: ${new Date(db.lastSaved).toLocaleString('de-DE')}` : '') + '\nKlick: Speicherort und Sicherungen';
+  b.title = (path ? `Speicherordner: ${path}${LOCAL_HTML ? '' : ' (den vollständigen Pfad gibt der Browser nicht preis)'}\nDatei: ${saveName()}\nTagessicherungen: ${path}${sep}${BACKUP_DIR}${DIR ? '' : '\nDer Ordnerzugriff wird beim ersten Speichern einmalig bestätigt.'}` : 'Dieser Browser speichert per Download.') + (when ? `\nZuletzt gespeichert: ${new Date(db.lastSaved).toLocaleString('de-DE')}` : '') + '\nKlick: Speicherort und Sicherungen';
   b.innerHTML = `<span class="fbdot ${dirty ? 'warn' : fileName || db.lastSaved ? 'ok' : ''}"></span><span class="fbtxt">${dirty ? '<b class="unsaved">ungespeicherte Änderungen</b>' : fileName || db.lastSaved ? `gespeichert${when ? ' ' + when : ''}` : 'noch nicht gespeichert'}${path ? `<span class="fbpath">Ordner: ${esc(path)}</span>` : ''}</span>`;
   b.onclick = () => storageMenu(); b.style.cursor = 'pointer';
   b.dataset.path = path; b.dataset.sep = sep; fitBadgePath();
@@ -1666,7 +1668,7 @@ async function editTeacher() {
   db.teacher = { ...T, name: r[0].trim(), kuerzel: r[1].trim() }; save(); teacherBtn(); render();
 }
 async function storageMenu() {
-  const c = await askChoice('Speichern & Sicherungen', CAN_SHARE ? iosStoreHtml() : `<b>Feste Datei, tägliche Sicherung:</b> Gespeichert wird immer in <span class="mono">${saveName()}</span> im Ordner dieser HTML-Datei:${monoBox(HTML_DIR)}${CAN_DIR && DIR ? `Zugriff erteilt für „<b>${esc(DIR.name)}</b>“. ` : CAN_DIR ? 'Der Zugriff wird beim ersten Speichern einmalig bestätigt. ' : '<b>Dieser Browser kann nicht in Ordner speichern</b> – es wird jeweils eine Datei in den Download-Ordner geladen (für Ordner und Tagessicherung Chrome oder Edge verwenden). '}Zusätzlich entsteht bei jedem Speichern im Unterordner „${BACKUP_DIR}“ eine Tagessicherung, z. B. <span class="mono">${backupName()}</span> – am selben Tag wird sie aktualisiert, an jedem neuen Tag entsteht eine weitere. Alte Sicherungen bei Bedarf von Hand löschen.<br><br>Zum Wiederherstellen „Öffnen … → Andere Datei / Sicherung“ wählen. Zwischen dem Speichern merkt sich der Browser alle Eingaben automatisch; Strg+S speichert in die Datei.<br><br><span class="hint">Version der Korrekturhilfe: <b>${APP_VER}</b></span>`,
+  const c = await askChoice('Speichern & Sicherungen', CAN_SHARE ? iosStoreHtml() : `<b>Feste Datei, tägliche Sicherung:</b> Gespeichert wird immer in <span class="mono">${saveName()}</span> ${LOCAL_HTML ? `im Ordner dieser HTML-Datei:${monoBox(HTML_DIR)}` : `im gewählten Ordner${DIR ? ` „<b>${esc(DIR.name)}</b>“` : ''}. `}${CAN_DIR && DIR ? `Zugriff erteilt für „<b>${esc(DIR.name)}</b>“. ` : CAN_DIR ? 'Der Zugriff wird beim ersten Speichern einmalig bestätigt. ' : '<b>Dieser Browser kann nicht in Ordner speichern</b> – es wird jeweils eine Datei in den Download-Ordner geladen (für Ordner und Tagessicherung Chrome oder Edge verwenden). '}Zusätzlich entsteht bei jedem Speichern im Unterordner „${BACKUP_DIR}“ eine Tagessicherung, z. B. <span class="mono">${backupName()}</span> – am selben Tag wird sie aktualisiert, an jedem neuen Tag entsteht eine weitere. Alte Sicherungen bei Bedarf von Hand löschen.<br><br>Zum Wiederherstellen „Öffnen … → Andere Datei / Sicherung“ wählen. Zwischen dem Speichern merkt sich der Browser alle Eingaben automatisch; Strg+S speichert in die Datei.<br><br><span class="hint">Version der Korrekturhilfe: <b>${APP_VER}</b></span>`,
     [['close', 'Schließen'], ['lock', lockCfg() ? 'App-Sperre (an) …' : 'App-Sperre einrichten …'], ['encpw', encCfg() ? 'Sicherungspasswort …' : 'Sicherungspasswort festlegen …'], ['teacher', 'Lehrkraft (Name, Kürzel) …'], ...(CAN_DIR ? [['dir', 'Ordnerzugriff neu bestätigen …']] : []), ['copy', 'Kopie herunterladen'], ['clear', 'Browser-Zwischenspeicher leeren …', 'danger']]);
   if (c === 'dir') saveFile(true);
   if (c === 'teacher') return editTeacher();
@@ -6217,7 +6219,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '12.12.2026 · Zeiträume 4';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '12.12.2026 · Ordnername';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
