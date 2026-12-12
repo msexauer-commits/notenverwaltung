@@ -3012,7 +3012,7 @@ function renderSeat(g) {
     const n = L ? Object.values(L.marks || {}).filter(x => x && x !== 'f').length : 0, nf = L ? Object.values(L.marks || {}).filter(x => x === 'f').length : 0;
     body = `<div class="card seatbar"><div class="sbl"><div class="row" style="align-items:flex-end">
         <div class="field"><label>Stunde</label><select id="oralSel">${lessons.length ? lessons.map(l => `<option value="${l.id}" ${L && l.id === L.id ? 'selected' : ''}>${fmtDate(l.date)}${l.topic ? ' – ' + esc(l.topic) : ''}</option>`).join('') : '<option value="">– noch keine Stunde –</option>'}</select></div>
-        <button class="primary" id="oralNew">+ Stunde</button>${L ? `<div class="field"><label>Datum</label><input type="date" id="oralDate" value="${esc(L.date || '')}"></div><div class="field"><label>Thema</label><input type="text" id="oralTopic" value="${esc(L.topic || '')}" placeholder="optional" style="width:170px"></div><button id="oralDel" class="ghost danger" title="Stunde mit allen Bewertungen löschen">✕</button>` : ''}</div>
+        <button class="primary" id="oralNew">+ Stunde</button>${L ? `<div class="field"><label>Datum</label><input type="date" id="oralDate" value="${esc(L.date || '')}"></div><div class="field"><label>Thema</label><input type="text" id="oralTopic" value="${esc(L.topic || '')}" placeholder="optional" style="width:170px"></div><button id="oralDel" class="ghost danger" title="Stunde mit allen Bewertungen löschen">✕</button>` : ''}<button id="oralPerEdit2" title="Zeiträume (z. B. Halbjahre) mit Beginn und Ende festlegen">Zeiträume festlegen …</button></div>
       <p class="hint" style="margin:6px 0 0">Auf einen Platz klicken: <b>linker Rand = schlechter</b> (− bis −−), <b>rechter Rand = besser</b> (+ bis ++), <b>Mitte = o</b>. Ecke links oben: Kommentar zur Stunde (grünes Dreieck = vorhanden, wie bei den Aufgaben); rechts oben: <b>f</b> = fehlt (grau schraffiert), <b>×</b> = Bewertung entfernen.${L ? ` · ${n} von ${g.students.length} bewertet${nf ? `, ${nf}× fehlt` : ''}` : ' Die erste Bewertung legt automatisch eine Stunde mit dem heutigen Datum an.'}</p></div>
       <div class="sbr"><button class="seatPrint" style="float:right;margin-left:10px" title="Sitzplan drucken oder als PDF speichern – wahlweise mit Bewertung">🖨 Drucken …</button><div class="field"><label>Anzeigen</label><label class="chk"><input type="checkbox" id="showPrev" ${show.prev ? 'checked' : ''}> bisherige Bewertungen und Ø</label><label class="chk"><input type="checkbox" id="showTot" ${show.total ? 'checked' : ''}> Gesamtnote (Jahresübersicht) <span class="hint">· ${esc((MODE_OPTS.find(o => o.value === (g.defMode || 'MSS')) || MODE_OPTS[0]).label)}</span></label><label class="chk"><input type="checkbox" class="vnFirst" ${S.vnFirst ? 'checked' : ''}> Vorname zuerst</label></div></div></div>
       ${S.seats.length && Object.keys(S.at).length ? `<div class="seatscroll">${canvas}</div>` : '<div class="card"><p class="hint">Noch kein Sitzplan – unter „Sitzplan bearbeiten“ die Namen auf die Plätze ziehen.</p></div>'}`;
@@ -3099,15 +3099,15 @@ function renderSeat(g) {
     $$('[data-edlesson]').forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); const l = O.lessons.find(x => x.id === b.dataset.edlesson); if (!l) return;
       const r = await dialog({ title: 'Stunde bearbeiten', fields: [{ label: 'Datum', type: 'date', value: l.date }, { label: 'Thema (optional)', value: l.topic || '' }], ok: 'Speichern' }); if (!r) return; l.date = r[0] || l.date; l.topic = r[1].trim(); save(); re(); });
     $('#oralPer').onchange = e => { sel.oralPer[g.id] = e.target.value; saveSel(); re(); };
-    $('#oralPerEdit').onclick = () => editPeriods(g, re);
+    $('#oralPerEdit').onclick = () => editPeriods(g, () => { renderSide(); re(); });
     $$('[data-ocon]').forEach(b => b.onclick = () => { cats(g); const P = periodById(g, b.dataset.ocon);
       const nm = P ? 'Mündliche Mitarbeit ' + P.name : 'Mündliche Mitarbeit';
       g.categories.push({ id: uid(), name: nm, weight: 1, oral: true, oralW: 1, ...(P ? { oralP: P.id } : {}), color: LABELS[g.categories.length % LABELS.length] }); save();
-      toast(`Kategorie „${esc(nm)}“ angelegt – Gewicht und Lage (z. B. in einer Halbjahres-Kategorie) unter Jahresübersicht › Kategorien &amp; Gewichte.`); re(); });
+      toast(`Kategorie „${esc(nm)}“ angelegt – Gewicht und Lage (z. B. in einer Halbjahres-Kategorie) unter Jahresübersicht › Kategorien &amp; Gewichte.`); renderSide(); re(); });
     if ($('#oralCatEdit')) $('#oralCatEdit').onclick = e => { e.preventDefault(); sel.ovView ||= {}; sel.ovView[g.id] = 'edit'; go({ view: 'overview' }); };
     $$('[data-ocoff]').forEach(a => a.onclick = async e => { e.preventDefault(); const oc = catById(g, a.dataset.ocoff); if (!oc) return;
       if (!await confirmDlg('Nicht mehr berücksichtigen', `Kategorie „${esc(oc.name)}“ aus der Gesamtbewertung entfernen? Die Bewertungen im Sitzplan bleiben erhalten.${testsOf(g, oc.id).length || kids(g, oc.id).length ? ' Enthaltene Leistungsnachweise und Unterkategorien rücken eine Ebene nach oben.' : ''}`, 'Entfernen')) return;
-      testsOf(g, oc.id).forEach(t => t.catId = oc.parentId || ''); kids(g, oc.id).forEach(k => k.parentId = oc.parentId || null); g.categories = g.categories.filter(c => c !== oc); save(); re(); }); $$('[data-golesson]').forEach(a => a.onclick = e => { e.preventDefault(); sel.oralLesson[g.id] = a.dataset.golesson; sel.seatTab[g.id] = 'rate'; saveSel(); re(); }); return; }
+      testsOf(g, oc.id).forEach(t => t.catId = oc.parentId || ''); kids(g, oc.id).forEach(k => k.parentId = oc.parentId || null); g.categories = g.categories.filter(c => c !== oc); save(); renderSide(); re(); }); $$('[data-golesson]').forEach(a => a.onclick = e => { e.preventDefault(); sel.oralLesson[g.id] = a.dataset.golesson; sel.seatTab[g.id] = 'rate'; saveSel(); re(); }); return; }
   if (tab === 'edit') {
     $$('[data-pre]').forEach(i => i.onchange = () => { const k = i.dataset.pre; PR[k] = k === 'type' ? i.value : Math.max(0, Math.min(30, Math.round(numIn(i.value) ?? PR[k]))); saveSel(); re(); });
     $('#seatGen').onclick = async () => {
@@ -3175,6 +3175,7 @@ function renderSeat(g) {
   /* Bewerten: linker Rand schlechter, rechter Rand besser, Mitte o */
   $('#oralSel').onchange = e => { sel.oralLesson[g.id] = e.target.value; saveSel(); re(); };
   const lessonDlg = l => dialog({ title: l ? 'Stunde bearbeiten' : 'Neue Stunde', fields: [{ label: 'Datum', type: 'date', value: l ? l.date : todayISO() }, { label: 'Thema (optional)', value: l ? l.topic || '' : '' }], ok: l ? 'Speichern' : 'Anlegen' });
+  if ($('#oralPerEdit2')) $('#oralPerEdit2').onclick = () => editPeriods(g, () => { renderSide(); re(); });
   $('#oralNew').onclick = async () => { const r = await lessonDlg(null); if (!r) return; const l = { id: uid(), date: r[0] || todayISO(), topic: r[1].trim(), marks: {} }; O.lessons.push(l); sel.oralLesson[g.id] = l.id; save(); re(); };
   if ($('#oralDate')) $('#oralDate').onchange = e => { if (!e.target.value) { e.target.value = L.date; return; } L.date = e.target.value; save(); re(); };
   if ($('#oralTopic')) $('#oralTopic').onchange = e => { L.topic = e.target.value.trim(); save(); re(); };
@@ -6216,7 +6217,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '12.12.2026 · Seitenleiste 3';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '12.12.2026 · Zeiträume 4';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
