@@ -167,6 +167,24 @@ table.grid tr:not(:hover) .gcb:not(.has){opacity:0}
 .toast .small{font-size:11.5px;opacity:.85}
 aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:10px 8px}
 main{overflow:auto;padding:16px 20px 40px}
+/* Seitenleiste (Lerngruppen): standardmäßig eingeklappt; ☰ oben links klappt sie über den Inhalt aus, 📌 heftet sie fest an */
+#main{grid-column:2;grid-row:2}
+body:not(.sidepin) #app{grid-template-columns:0 minmax(0,1fr)}
+body:not(.sidepin) #side{position:fixed;left:0;bottom:0;top:var(--sidetop,48px);width:min(300px,85vw);z-index:40;transform:translateX(-105%);transition:transform .18s ease;box-shadow:6px 0 24px rgba(0,0,0,.18);visibility:hidden}
+body.sideopen:not(.sidepin) #side{transform:none;visibility:visible}
+#sideShade{display:none}
+body.sideopen:not(.sidepin) #sideShade{display:block;position:fixed;left:0;right:0;bottom:0;top:var(--sidetop,48px);background:rgba(20,30,26,.18);z-index:39}
+#btnSide{display:flex;align-items:center;gap:6px;max-width:200px;font-weight:600;flex-shrink:0}
+body.sidepin #btnSide{display:none}
+@media screen and (max-width:1500px){header h1{display:none}}
+#btnSide .sbic{font-size:17px;line-height:1}
+#btnSide .sbtx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.sidepin #btnSide .sbtx{display:none}
+.sidepinbar{display:flex;margin:-2px 0 8px;padding:0 0 8px;border-bottom:1px solid var(--line)}
+.sidepinsw{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:4px 6px;border-radius:6px}
+.sidepinsw:hover{background:var(--bg,#f4f5f2)}
+.sidepinsw input{width:18px;height:18px;margin:0}
+@media print{#sideShade,#btnSide{display:none !important}}
 .ymenu{display:flex;flex-direction:column;gap:6px;margin-top:4px}.ymenu button{text-align:left;padding:8px 12px}.ymenu button.danger{color:#c62828;border-color:#f0c4c0}.ymenu button.danger:hover{background:#fdecea}
 .delwarn{background:#fdecea;border:1px solid #f0c4c0;border-radius:8px;padding:8px 12px;margin-bottom:8px}.delwarn ul{margin:4px 0 0 18px;padding:0}
 .xferlinks{display:flex;gap:12px;padding:2px 10px 8px;font-size:12px}.xferlinks a{color:var(--muted);text-decoration:none}.xferlinks a:hover{color:var(--acc);text-decoration:underline}
@@ -421,9 +439,8 @@ table.ckall td.hasnt::before{content:"";position:absolute;top:0;left:0;border:5p
 .gpage table.ckbyp tr.gfirst td{border-top:.4mm solid #888}.gpage table.ckbyp td{vertical-align:top}.gpage table.ckbyp tr{break-inside:avoid}.gpage .cknotes div{break-inside:avoid;margin:.5mm 0}
 .seatq{position:absolute;top:1px;right:1px;display:none;gap:1px;z-index:2}
 .seat2.rate:hover .seatq{display:flex}
-.seatcanvas .seat2{font-size:calc(12px * var(--kz,1))}
-.seatcanvas .seat2 .seatnm{font-size:max(9px,calc(11.5px * var(--kz,1)))}
-.seatroom.scrollx{overflow-x:auto}
+.seatcanvas.karo .seat2{font-size:calc(12px * var(--kz,1))}
+.seatcanvas.karo .seat2 .seatnm{font-size:max(8px,calc(11.5px * var(--kz,1)))}
 .seatcanvas.karo .seatctl button{font-size:max(9px,calc(12px * var(--kz,1)));padding:0 2px;line-height:1.2}
 .seat2 .seatnm{font-weight:400}.seat2 .seatnm b{font-weight:800}
 .seatnm.chip{font-weight:400}.seatnm.chip b{font-weight:700}
@@ -758,7 +775,7 @@ html{-webkit-text-size-adjust:100%}
 @supports (height:100dvh){@media screen{#app{height:100dvh}}}
 /* iPad hochkant und schmale Fenster: Kopfzeile darf zweizeilig werden, Inhalt scrollt in sich */
 @media screen and (max-width:1050px){
-  #app{grid-template-columns:200px minmax(0,1fr)}
+  body.sidepin #app{grid-template-columns:200px minmax(0,1fr)}
   header{gap:6px;padding:0 8px;overflow-x:auto}
   header h1,header #btnHist,header #btnTeacher{display:none}
   header #yearSel{max-width:140px}
@@ -835,13 +852,9 @@ td.slon{outline:3px solid var(--acc);outline-offset:-3px}
   .seat2.ctlon{outline:2px solid var(--acc);outline-offset:-1px;z-index:4;overflow:visible}
   .seat2.rate .seatq,.seat2.rate:hover .seatq{display:flex}
   .seatctl{top:-14px;right:-6px;z-index:6}
-  .seatctl button,.seatcanvas.karo .seatctl button{min-height:0;padding:0 7px;line-height:24px;font-size:14px;background:rgba(255,255,255,.95);box-shadow:0 0 0 1px #d5dbd7}
-  .seatq button{min-height:0;padding:0 6px;line-height:19px;font-size:13px;background:rgba(255,255,255,.95);box-shadow:0 0 0 1px #d5dbd7}
-  .seat2.rate{padding-top:23px;justify-content:flex-start}   /* Name unter der Knopfzeile f / × – nichts verdeckt */
-  .seat2.rate .seatnm{flex-shrink:0}
-  .seat2.rate .seatq{top:1px;right:1px;gap:2px}
+  .seatctl button,.seatq button,.seatcanvas.karo .seatctl button{min-height:0;padding:0 7px;line-height:24px;font-size:14px;background:rgba(255,255,255,.95);box-shadow:0 0 0 1px #d5dbd7}
   .seatctl button[data-smove]{touch-action:none}
-  .seat2 .scmb{width:20px;height:20px;min-height:0}
+  .seat2 .scmb{width:24px;height:24px;min-height:0}
   .seat2 .scmb:not(.has)::before,.seat2 .scmb:not(.has)::after{opacity:.55}
   .seat2 .scmb.has{background:linear-gradient(135deg,#1f6f5c 0 40%,transparent 40%)}
   .seat2.rate .sz,.seat2.rate:hover .sz{color:#c3cac6}
@@ -854,6 +867,7 @@ td.slon{outline:3px solid var(--acc);outline-offset:-3px}
 <body>
 <div id="app">
   <header>
+    <button id="btnSide" class="ghost" title="Lerngruppen und Leistungsnachweise ein-/ausblenden" aria-expanded="false"><span class="sbic">☰</span><span class="sbtx"></span></button>
     <h1>Korrekturhilfe</h1>
     <label class="hint hl" for="yearSel">Schuljahr</label>
     <select id="yearSel"></select>
@@ -872,6 +886,7 @@ td.slon{outline:3px solid var(--acc);outline-offset:-3px}
     <button id="btnHelp" class="ghost" title="Bebilderte Anleitung">?<span class="hl"> Anleitung</span></button>
   </header>
   <aside id="side"></aside>
+  <div id="sideShade"></div>
   <main id="main"></main>
 </div>
 <div id="modal"><div class="box"></div></div>
@@ -1342,7 +1357,7 @@ function findTest(id) {
   for (const g of curYear()?.groups || []) { const t = g.tests.find(t => t.id === id); if (t) return [t, g]; }
   return [null, null];
 }
-function go(patch) { Object.assign(sel, patch); saveSel(); render(); }
+function go(patch) { Object.assign(sel, patch); saveSel(); if (document.body.classList.contains('sideopen') && !document.body.classList.contains('sidepin')) sideOpen(false); render(); }
 
 /* ============================================================
    Modal-Dialoge
@@ -2341,6 +2356,7 @@ document.addEventListener('pointerup', () => { if (!sideDown) return; sideDown =
 function renderSide() {
   if (sideDown) { sidePending = true; return; }
   const y = curYear(); const side = $('#side');
+  sideLabel();
   if (!y) { side.innerHTML = ''; return; }
   sel.open ||= {};
   /* Ansicht „einzeln“: oben ‹ Lerngruppe › zum Blättern, Klick auf den Namen = Schnellauswahl; darunter nur diese Lerngruppe */
@@ -2348,7 +2364,7 @@ function renderSide() {
   const title = `<div class="side-title side-tt"><span>Lerngruppen${one ? ` <span class="d">${y.groups.indexOf(cur) + 1}/${y.groups.length}</span>` : ''}</span><span class="sidemode"><button data-sidemode="all" class="${one ? '' : 'on'}" title="alle Lerngruppen untereinander">☰ alle</button><button data-sidemode="one" class="${one ? 'on' : ''}" title="nur eine Lerngruppe – oben mit ‹ › blättern, Klick auf den Namen zur Schnellauswahl">▭ einzeln</button></span></div>`;
   const sw = one ? `<div class="grpsw"><button data-gstep="-1" title="vorherige Lerngruppe">‹</button><button class="grpname" id="grpPick" title="Klick: Lerngruppe schnell auswählen">${esc(cur.name)}${cur.subject ? `<small>${esc(cur.subject)}</small>` : ''}<span class="car">▾</span></button><button data-gstep="1" title="nächste Lerngruppe">›</button></div>
     ${GPOP ? `<div class="gpop">${y.groups.length > 8 ? '<input type="text" id="gpopQ" placeholder="Lerngruppe suchen …">' : ''}<div class="gpl">${y.groups.map(g => `<button data-gpick="${g.id}" class="${g === cur ? 'on' : ''}">${esc(g.name)}${g.subject ? `<small>${esc(g.subject)}</small>` : ''}</button>`).join('')}</div></div>` : ''}` : '';
-  side.innerHTML = title + sw + (one ? [cur] : y.groups).map(g => {
+  side.innerHTML = `<div class="sidepinbar"><label class="sidepinsw" title="An: Die Leiste bleibt immer sichtbar, der Inhalt rückt nach rechts. Aus: Die Leiste klappt nach der Auswahl wieder ein (☰ oben links öffnet sie)."><input type="checkbox" id="sidePin" ${document.body.classList.contains('sidepin') ? 'checked' : ''}><span>Leiste immer anzeigen</span></label></div>` + title + sw + (one ? [cur] : y.groups).map(g => {
     const open = one || sel.open[g.id] !== false;
     const tests = [...g.tests].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
     const cs = cats(g), sh = shares(g);
@@ -2945,7 +2961,6 @@ function renderSeat(g) {
   /* Bearbeiten: Karo so verkleinern, dass der ganze Raum ins Fenster passt */
   let KP = KARO;
   if (tab === 'edit') { const m = $('#main'), aw = (m ? m.clientWidth : 1100) - 40 - 256 - 40, ah = (m ? m.clientHeight : 800) - 250; KP = Math.max(9, Math.min(KARO, Math.floor(aw / W), Math.floor(ah / H))); }
-  else { const m = $('#main'), aw = (m ? m.clientWidth : 1100) - 40 - 28; KP = Math.max(14, Math.min(KARO, Math.floor(aw / W))); }   // Bewerten/Checkliste: Sitzplan an die Breite anpassen; sehr breite Räume scrollen seitlich
   const seatHtml = s => {
     const z = seatSize(s), sid = S.at[s.id], st = sid && byId[sid];
     const pos = `left:${s.x * KP}px;top:${s.y * KP}px;width:${z.w * KP}px;height:${z.h * KP}px`;
@@ -2974,7 +2989,7 @@ function renderSeat(g) {
   /* Datum der Stunde (bzw. der Checkliste) immer oben links in der Ecke des Sitzplans */
   const cornerD = tab === 'rate' ? (L ? [L.date, L.topic] : [todayISO(), 'noch keine Stunde']) : tab === 'chk' && C ? [C.date, C.title] : null;
   const corner = cornerD ? `<div class="seatdate" title="${tab === 'chk' ? 'Datum der Checkliste' : 'Datum der Stunde'}"><b>${fmtDate(cornerD[0])}</b>${cornerD[1] ? `<span>${esc(cornerD[1])}</span>` : ''}</div>` : '';
-  const canvas = `<div class="seatroom${corner ? ' hasdate' : ''}${tab !== 'edit' ? ' scrollx' : ''}">${corner}${S.board === 'n' ? board : ''}<div class="seatcanvas${tab === 'edit' ? ' karo' : ''}${tab === 'edit' && sel.seatAdd ? ' adding' : ''}" id="seatCanvas" style="width:${W * KP}px;height:${H * KP}px;background-size:${KP}px ${KP}px;--kz:${(KP / KARO).toFixed(3)}">${S.seats.map(seatHtml).join('')}</div>${S.board !== 'n' ? board : ''}</div>`;
+  const canvas = `<div class="seatroom${corner ? ' hasdate' : ''}">${corner}${S.board === 'n' ? board : ''}<div class="seatcanvas${tab === 'edit' ? ' karo' : ''}${tab === 'edit' && sel.seatAdd ? ' adding' : ''}" id="seatCanvas" style="width:${W * KP}px;height:${H * KP}px;background-size:${KP}px ${KP}px;--kz:${(KP / KARO).toFixed(3)}">${S.seats.map(seatHtml).join('')}</div>${S.board !== 'n' ? board : ''}</div>`;
   const tabs = `<span class="vtabs"><button data-stab="edit" class="${tab === 'edit' ? 'on' : ''}">Sitzplan bearbeiten</button><button data-stab="rate" class="${tab === 'rate' ? 'on' : ''}">Bewerten</button><button data-stab="list" class="${tab === 'list' ? 'on' : ''}">Übersicht</button><button data-stab="cmt" class="${tab === 'cmt' ? 'on' : ''}">Kommentare</button><button data-stab="chk" class="${tab === 'chk' ? 'on' : ''}">Checkliste</button></span>`;
   const num = (k, lab, w = 44) => `<div class="field"><label>${lab}</label>${stepper(`<input type="text" data-pre="${k}" value="${PR[k]}" style="width:${w}px">`)}</div>`;
   let body = '';
@@ -3573,7 +3588,6 @@ function fitGrid() {
   gw.style.maxHeight = h + 'px';
 }
 window.addEventListener('resize', () => fitGrid());
-{ let rz = 0, lw = innerWidth; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (Math.abs(innerWidth - lw) > 40 && sel.view === 'seat' && !document.activeElement?.matches?.('input, textarea')) { lw = innerWidth; render(); } }, 250); }); }   // Sitzplan nach Drehen des iPads neu einpassen
 /* Eingabe in der Tabelle: Tabelle ganz ins Fenster holen (Fußzeile mit Mittelwerten sichtbar) und
    immer eine weitere Zeile über bzw. unter dem Feld zeigen – Kopf- und Fußzeile bleiben stehen */
 function keepCellVisible(inp) {
@@ -6020,6 +6034,7 @@ function renderHelp() {
       <ul><li><b>iPad als Web-App</b> vom Home-Bildschirm: Speichern über das Teilen-Menü („In Dateien sichern“), Öffnen aus der Dateien-App, dauerhafter Speicher.</li>
       <li><b>Erinnerung</b> an die Sicherung; <b>Warnung beim Öffnen</b>, wenn Gerät und Datei unterschiedlich aktuell sind; Hinweis nach längerer Pause.</li>
       <li><b>Zeiträume für die mündliche Bewertung</b> (Sitzplan › Übersicht › „Zeiträume festlegen …“, z. B. Halbjahre): Ø je Zeitraum anzeigen und getrennt als Kategorie in die Gesamtbewertung übernehmen; unter Kategorien &amp; Gewichte je Sitzplan-Kategorie wählbar.</li>
+      <li><b>Seitenleiste</b> mit den Lerngruppen: eingeklappt, ☰ oben links klappt sie aus; mit „Leiste immer anzeigen“ bleibt sie dauerhaft sichtbar und der Inhalt rückt nach rechts.</li>
       <li><b>App-Sperre</b> mit Face ID / Touch ID oder Passwort; Schloss in der Titelleiste sperrt sofort.</li>
       <li><b>Verschlüsselte Sicherung</b> mit Sicherungspasswort (mindestens 6 Zeichen, Buchstaben und Ziffern).</li>
       <li>Am PC bleiben Eingabefelder schmal, ohne Schieberegler; im Sitzplan werden Namen wie gewohnt gezogen.</li>
@@ -6201,7 +6216,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '12.12.2026 · Icon, Sitzplan, Dateiname';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '12.12.2026 · Seitenleiste 3';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
@@ -6552,6 +6567,29 @@ async function lockMenu() {
     const salt = rnd(16); c.salt = b64(salt); c.hash = await pwHash(r[1], salt, c.iter); lockSave(c); toast('Passwort geändert.'); }
 }
 
+
+/* ============================================================
+   Seitenleiste ein-/ausklappen (☰ oben links) bzw. anheften (📌)
+   ============================================================ */
+const SIDEPIN_KEY = 'korrekturhilfe.sidepin';
+function sideOpen(on) {
+  const b = document.body; if (on == null) on = !b.classList.contains('sideopen');
+  if (on) { const h = $('header'); if (h) document.documentElement.style.setProperty('--sidetop', Math.round(h.getBoundingClientRect().bottom) + 'px'); }
+  b.classList.toggle('sideopen', !!on); $('#btnSide')?.setAttribute('aria-expanded', on ? 'true' : 'false');
+}
+function sideLabel() {
+  const t = $('#btnSide .sbtx'); if (!t) return; const y = curYear(), g = y && y.groups.find(x => x.id === sel.group);
+  t.textContent = g ? g.name : 'Lerngruppen';
+}
+function sidePin(on) {
+  document.body.classList.toggle('sidepin', on); try { localStorage.setItem(SIDEPIN_KEY, on ? '1' : '0'); } catch (e) { }
+  sideOpen(false); render();
+}
+try { if (localStorage.getItem(SIDEPIN_KEY) === '1') document.body.classList.add('sidepin'); } catch (e) { }
+$('#btnSide').onclick = () => document.body.classList.contains('sidepin') ? sidePin(false) : sideOpen();
+$('#sideShade').onclick = () => sideOpen(false);
+document.addEventListener('change', e => { if (e.target.id === 'sidePin') sidePin(e.target.checked); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('sideopen') && !$('#modal.open')) sideOpen(false); });
 load(); undoReset(); render(); loadDir();
 if (lockCfg()) lockNow(); else UNLOCKED = true;
 /* Handy: Hinweis, dass die Korrekturhilfe für iPad und PC gedacht ist (einmal je Sitzung wegklickbar) */
