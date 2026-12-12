@@ -421,8 +421,9 @@ table.ckall td.hasnt::before{content:"";position:absolute;top:0;left:0;border:5p
 .gpage table.ckbyp tr.gfirst td{border-top:.4mm solid #888}.gpage table.ckbyp td{vertical-align:top}.gpage table.ckbyp tr{break-inside:avoid}.gpage .cknotes div{break-inside:avoid;margin:.5mm 0}
 .seatq{position:absolute;top:1px;right:1px;display:none;gap:1px;z-index:2}
 .seat2.rate:hover .seatq{display:flex}
-.seatcanvas.karo .seat2{font-size:calc(12px * var(--kz,1))}
-.seatcanvas.karo .seat2 .seatnm{font-size:max(8px,calc(11.5px * var(--kz,1)))}
+.seatcanvas .seat2{font-size:calc(12px * var(--kz,1))}
+.seatcanvas .seat2 .seatnm{font-size:max(9px,calc(11.5px * var(--kz,1)))}
+.seatroom.scrollx{overflow-x:auto}
 .seatcanvas.karo .seatctl button{font-size:max(9px,calc(12px * var(--kz,1)));padding:0 2px;line-height:1.2}
 .seat2 .seatnm{font-weight:400}.seat2 .seatnm b{font-weight:800}
 .seatnm.chip{font-weight:400}.seatnm.chip b{font-weight:700}
@@ -834,9 +835,13 @@ td.slon{outline:3px solid var(--acc);outline-offset:-3px}
   .seat2.ctlon{outline:2px solid var(--acc);outline-offset:-1px;z-index:4;overflow:visible}
   .seat2.rate .seatq,.seat2.rate:hover .seatq{display:flex}
   .seatctl{top:-14px;right:-6px;z-index:6}
-  .seatctl button,.seatq button,.seatcanvas.karo .seatctl button{min-height:0;padding:0 7px;line-height:24px;font-size:14px;background:rgba(255,255,255,.95);box-shadow:0 0 0 1px #d5dbd7}
+  .seatctl button,.seatcanvas.karo .seatctl button{min-height:0;padding:0 7px;line-height:24px;font-size:14px;background:rgba(255,255,255,.95);box-shadow:0 0 0 1px #d5dbd7}
+  .seatq button{min-height:0;padding:0 6px;line-height:19px;font-size:13px;background:rgba(255,255,255,.95);box-shadow:0 0 0 1px #d5dbd7}
+  .seat2.rate{padding-top:23px;justify-content:flex-start}   /* Name unter der Knopfzeile f / × – nichts verdeckt */
+  .seat2.rate .seatnm{flex-shrink:0}
+  .seat2.rate .seatq{top:1px;right:1px;gap:2px}
   .seatctl button[data-smove]{touch-action:none}
-  .seat2 .scmb{width:24px;height:24px;min-height:0}
+  .seat2 .scmb{width:20px;height:20px;min-height:0}
   .seat2 .scmb:not(.has)::before,.seat2 .scmb:not(.has)::after{opacity:.55}
   .seat2 .scmb.has{background:linear-gradient(135deg,#1f6f5c 0 40%,transparent 40%)}
   .seat2.rate .sz,.seat2.rate:hover .sz{color:#c3cac6}
@@ -1441,15 +1446,19 @@ const confirmDlg = (title, text, ok = 'Löschen') => dialog({ title, text, ok, d
 /* ============================================================
    Speichern in festen Ordner + Tagessicherung
    (Prinzip wie im Förderplan-Tool, ohne Benutzerverwaltung)
-   - Gespeichert wird immer in „Korrekturhilfe_Daten.json“ im Ordner dieser HTML-Datei.
-   - Bei jedem Speichern zusätzlich „Sicherungen/Korrekturhilfe_Daten_JJMMTT.json“
+   - Gespeichert wird immer in „Noten_Kürzel.json“ im Ordner dieser HTML-Datei.
+   - Bei jedem Speichern zusätzlich „Sicherungen/Noten_Kürzel_JJMMTT.json“
      (am selben Tag überschrieben, an jedem neuen Tag eine weitere).
    - Der Ordnerzugriff wird einmal bestätigt und im Browser gemerkt (IndexedDB).
    - Browser ohne Ordnerzugriff (Firefox, Safari): Download der Datei.
    ============================================================ */
-const SAVE_NAME = 'Korrekturhilfe_Daten.json';
+/* Dateiname der Sicherung: Noten_<Kürzel>.json – ohne Kürzel der Name der Lehrkraft, sonst NN */
+const OLD_SAVE_NAME = 'Korrekturhilfe_Daten.json';
+const ownerTag = () => { const T = (db && db.teacher) || {}; const t = (T.kuerzel || T.name || '').trim() || 'NN'; return fileSafe(t).replace(/\s+/g, '_') || 'NN'; };
+const saveName = () => `Noten_${ownerTag()}.json`;
+const isMainName = n => /^(Korrekturhilfe_Daten|Noten_.+?)( ?[-(]?\d{1,2}\)?)?\.json$/i.test(n) && !/_\d{6}( ?[-(]?\d{1,2}\)?)?\.json$/i.test(n) && !/Kopie|Sicherung/i.test(n);
 const BACKUP_DIR = 'Sicherungen';
-const backupName = () => { const d = new Date(), p2 = n => String(n).padStart(2, '0'); return `Korrekturhilfe_Daten_${String(d.getFullYear()).slice(2)}${p2(d.getMonth() + 1)}${p2(d.getDate())}.json`; };
+const backupName = () => { const d = new Date(), p2 = n => String(n).padStart(2, '0'); return `Noten_${ownerTag()}_${String(d.getFullYear()).slice(2)}${p2(d.getMonth() + 1)}${p2(d.getDate())}.json`; };
 let DIR = null, DIR_OK = false, dirty = false, fileName = '';
 function idb(mode, fn) { return new Promise((res, rej) => { const r = indexedDB.open('korrekturhilfe', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onerror = () => rej(r.error); r.onsuccess = () => { const tx = r.result.transaction('kv', mode); const st = tx.objectStore('kv'); let q; try { q = fn(st); } catch (e) { rej(e); return; } tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); }; }); }
 const idbGet = k => idb('readonly', st => st.get(k)).catch(() => null);
@@ -1481,7 +1490,7 @@ function toast(html, kind = '') {
 const monoBox = p => `<div class="mono" style="margin:6px 0;padding:6px 8px;background:#f3f5f4;border-radius:4px;word-break:break-all">${esc(p)}</div>`;
 async function chooseDir(reason) {
   for (;;) {
-    const c = await askChoice('Speicherort bestätigen', `${reason}<br><br>Gespeichert wird immer im <b>Ordner dieser Korrekturhilfe</b>:${monoBox(HTML_DIR)}Dort liegt die Datei <span class="mono">${SAVE_NAME}</span>, die Tagessicherungen im Unterordner <b>„${BACKUP_DIR}“</b>.<br><br>Aus Sicherheitsgründen darf ein Browser nicht selbst in Ordner schreiben. Bitte im folgenden Fenster genau <b>diesen Ordner</b> auswählen und den Zugriff erlauben. Das ist nur einmal nötig.`, [['cancel', 'Abbrechen'], ['ok', 'Ordner auswählen …', 'pri']]);
+    const c = await askChoice('Speicherort bestätigen', `${reason}<br><br>Gespeichert wird immer im <b>Ordner dieser Korrekturhilfe</b>:${monoBox(HTML_DIR)}Dort liegt die Datei <span class="mono">${saveName()}</span>, die Tagessicherungen im Unterordner <b>„${BACKUP_DIR}“</b>.<br><br>Aus Sicherheitsgründen darf ein Browser nicht selbst in Ordner schreiben. Bitte im folgenden Fenster genau <b>diesen Ordner</b> auswählen und den Zugriff erlauben. Das ist nur einmal nötig.`, [['cancel', 'Abbrechen'], ['ok', 'Ordner auswählen …', 'pri']]);
     if (c !== 'ok') return null;
     let d; try { d = await window.showDirectoryPicker({ id: 'korrekturhilfe', mode: 'readwrite' }); } catch (e) { if (e && e.name === 'AbortError') return null; throw e; }
     DIR_OK = await dirHasHtml(d);
@@ -1507,19 +1516,19 @@ async function saveFile(asNew) {
       if (!d) { undoSave(); return; }
       if (!(await ensureEncKey())) { undoSave(); return; }
       const blob = await encBlob();
-      const handle = await d.getFileHandle(SAVE_NAME, { create: true });
-      await writeHandle(handle, blob); fileName = SAVE_NAME;
+      const handle = await d.getFileHandle(saveName(), { create: true });
+      await writeHandle(handle, blob); fileName = saveName();
       try { const bd = await d.getDirectoryHandle(BACKUP_DIR, { create: true }); await writeHandle(await bd.getFileHandle(backupName(), { create: true }), blob); bak = backupName(); }
       catch (e) { console.error(e); toast('Die Tagessicherung konnte nicht geschrieben werden: ' + esc(e.message || e), 'warn'); }
     } else if (CAN_SHARE) {
       /* iPad/iPhone: Teilen-Menü → „In Dateien sichern“ (iCloud Drive, OneDrive …) */
       if (!(await ensureEncKey())) { undoSave(); return; }
-      const ok = await shareBlob(await encBlob(), SAVE_NAME);
+      const ok = await shareBlob(await encBlob(), saveName());
       if (!ok) { undoSave(); return; }
-      fileName = SAVE_NAME;
+      fileName = saveName();
     } else {
       if (!(await ensureEncKey())) { undoSave(); return; }
-      downloadBlob(await encBlob(), SAVE_NAME); fileName = SAVE_NAME;
+      downloadBlob(await encBlob(), saveName()); fileName = saveName();
       toast('Hinweis: Dieser Browser kann nicht in einen festen Ordner speichern und keine Tagessicherung anlegen – die Datei wurde in den Download-Ordner geladen. Für das Speichern im Ordner Chrome oder Edge verwenden.', 'warn');
     }
     dirty = false; N_CHG = 0; persistLocal(); updateFileBadge(); hideRemind();
@@ -1566,11 +1575,11 @@ function pickFile(cb) { const i = document.createElement('input'); i.type = 'fil
 async function openFile() {
   try {
     if (CAN_DIR && DIR) {
-      const c = await askChoice('Daten öffnen', `Gespeicherte Datei <span class="mono">${SAVE_NAME}</span> im Ordner „${esc(DIR.name)}“ öffnen – oder eine andere Datei bzw. eine Tagessicherung auswählen?`, [['cancel', 'Abbrechen'], ['pick', 'Andere Datei / Sicherung …'], ['main', 'Gespeicherte Datei öffnen', 'pri']]);
+      const c = await askChoice('Daten öffnen', `Gespeicherte Datei <span class="mono">${saveName()}</span> im Ordner „${esc(DIR.name)}“ öffnen – oder eine andere Datei bzw. eine Tagessicherung auswählen?`, [['cancel', 'Abbrechen'], ['pick', 'Andere Datei / Sicherung …'], ['main', 'Gespeicherte Datei öffnen', 'pri']]);
       if (c === 'cancel') return;
       if (c === 'main') {
         if (!(await dirPermission(DIR))) { toast('Kein Zugriff auf den Ordner erlaubt.', 'warn'); return; }
-        let h = null; try { h = await DIR.getFileHandle(SAVE_NAME); } catch (e) { toast(`Im Ordner „${esc(DIR.name)}“ gibt es noch keine Datei ${SAVE_NAME}. Bitte die Datei auswählen.`, 'warn'); }
+        let h = null; try { h = await DIR.getFileHandle(saveName()); } catch (e) { try { h = await DIR.getFileHandle(OLD_SAVE_NAME); } catch (x) { } } if (!h) { toast(`Im Ordner „${esc(DIR.name)}“ gibt es noch keine Datei ${saveName()}. Bitte die Datei auswählen.`, 'warn'); }
         if (h) return loadDataFile(await h.getFile());
       }
     }
@@ -1603,7 +1612,7 @@ async function loadDataFile(file) {
   }
   try { nameCaseAll(d); } catch (e) { console.error(e); }
   if (d.savedOn && d.savedOn !== DEVICE_KIND) { try { localStorage.setItem(MULTI_KEY, '1'); } catch (e) { } }
-  db = d; undoReset(); fileName = file.name; dirty = !/^Korrekturhilfe_Daten( ?[-(]?\d{1,2}\)?)?\.json$/i.test(file.name);   // Sicherung geöffnet → muss erst wieder gespeichert werden
+  db = d; undoReset(); fileName = file.name; dirty = !isMainName(file.name);   // Sicherung geöffnet → muss erst wieder gespeichert werden
   N_CHG = 0; LAST_CHANGE = dirty ? Date.now() : (fSaved || Date.now()); hideRemind();
   persistLocal(); go({ year: db.years[db.years.length - 1]?.id || null, group: null, test: null, view: null });
   updateFileBadge();
@@ -1628,7 +1637,7 @@ function updateFileBadge() {
   const path = CAN_DIR ? (DIR && !DIR_OK ? '…\\' + DIR.name : HTML_DIR) : '';
   const sep = path.includes('\\') ? '\\' : '/';
   const when = db.lastSaved ? new Date(db.lastSaved).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-  b.title = (path ? `Speicherordner: ${path}\nDatei: ${SAVE_NAME}\nTagessicherungen: ${path}${sep}${BACKUP_DIR}${DIR ? '' : '\nDer Ordnerzugriff wird beim ersten Speichern einmalig bestätigt.'}` : 'Dieser Browser speichert per Download.') + (when ? `\nZuletzt gespeichert: ${new Date(db.lastSaved).toLocaleString('de-DE')}` : '') + '\nKlick: Speicherort und Sicherungen';
+  b.title = (path ? `Speicherordner: ${path}\nDatei: ${saveName()}\nTagessicherungen: ${path}${sep}${BACKUP_DIR}${DIR ? '' : '\nDer Ordnerzugriff wird beim ersten Speichern einmalig bestätigt.'}` : 'Dieser Browser speichert per Download.') + (when ? `\nZuletzt gespeichert: ${new Date(db.lastSaved).toLocaleString('de-DE')}` : '') + '\nKlick: Speicherort und Sicherungen';
   b.innerHTML = `<span class="fbdot ${dirty ? 'warn' : fileName || db.lastSaved ? 'ok' : ''}"></span><span class="fbtxt">${dirty ? '<b class="unsaved">ungespeicherte Änderungen</b>' : fileName || db.lastSaved ? `gespeichert${when ? ' ' + when : ''}` : 'noch nicht gespeichert'}${path ? `<span class="fbpath">Ordner: ${esc(path)}</span>` : ''}</span>`;
   b.onclick = () => storageMenu(); b.style.cursor = 'pointer';
   b.dataset.path = path; b.dataset.sep = sep; fitBadgePath();
@@ -1642,13 +1651,13 @@ async function editTeacher() {
   db.teacher = { ...T, name: r[0].trim(), kuerzel: r[1].trim() }; save(); teacherBtn(); render();
 }
 async function storageMenu() {
-  const c = await askChoice('Speichern & Sicherungen', CAN_SHARE ? iosStoreHtml() : `<b>Feste Datei, tägliche Sicherung:</b> Gespeichert wird immer in <span class="mono">${SAVE_NAME}</span> im Ordner dieser HTML-Datei:${monoBox(HTML_DIR)}${CAN_DIR && DIR ? `Zugriff erteilt für „<b>${esc(DIR.name)}</b>“. ` : CAN_DIR ? 'Der Zugriff wird beim ersten Speichern einmalig bestätigt. ' : '<b>Dieser Browser kann nicht in Ordner speichern</b> – es wird jeweils eine Datei in den Download-Ordner geladen (für Ordner und Tagessicherung Chrome oder Edge verwenden). '}Zusätzlich entsteht bei jedem Speichern im Unterordner „${BACKUP_DIR}“ eine Tagessicherung, z. B. <span class="mono">${backupName()}</span> – am selben Tag wird sie aktualisiert, an jedem neuen Tag entsteht eine weitere. Alte Sicherungen bei Bedarf von Hand löschen.<br><br>Zum Wiederherstellen „Öffnen … → Andere Datei / Sicherung“ wählen. Zwischen dem Speichern merkt sich der Browser alle Eingaben automatisch; Strg+S speichert in die Datei.<br><br><span class="hint">Version der Korrekturhilfe: <b>${APP_VER}</b></span>`,
+  const c = await askChoice('Speichern & Sicherungen', CAN_SHARE ? iosStoreHtml() : `<b>Feste Datei, tägliche Sicherung:</b> Gespeichert wird immer in <span class="mono">${saveName()}</span> im Ordner dieser HTML-Datei:${monoBox(HTML_DIR)}${CAN_DIR && DIR ? `Zugriff erteilt für „<b>${esc(DIR.name)}</b>“. ` : CAN_DIR ? 'Der Zugriff wird beim ersten Speichern einmalig bestätigt. ' : '<b>Dieser Browser kann nicht in Ordner speichern</b> – es wird jeweils eine Datei in den Download-Ordner geladen (für Ordner und Tagessicherung Chrome oder Edge verwenden). '}Zusätzlich entsteht bei jedem Speichern im Unterordner „${BACKUP_DIR}“ eine Tagessicherung, z. B. <span class="mono">${backupName()}</span> – am selben Tag wird sie aktualisiert, an jedem neuen Tag entsteht eine weitere. Alte Sicherungen bei Bedarf von Hand löschen.<br><br>Zum Wiederherstellen „Öffnen … → Andere Datei / Sicherung“ wählen. Zwischen dem Speichern merkt sich der Browser alle Eingaben automatisch; Strg+S speichert in die Datei.<br><br><span class="hint">Version der Korrekturhilfe: <b>${APP_VER}</b></span>`,
     [['close', 'Schließen'], ['lock', lockCfg() ? 'App-Sperre (an) …' : 'App-Sperre einrichten …'], ['encpw', encCfg() ? 'Sicherungspasswort …' : 'Sicherungspasswort festlegen …'], ['teacher', 'Lehrkraft (Name, Kürzel) …'], ...(CAN_DIR ? [['dir', 'Ordnerzugriff neu bestätigen …']] : []), ['copy', 'Kopie herunterladen'], ['clear', 'Browser-Zwischenspeicher leeren …', 'danger']]);
   if (c === 'dir') saveFile(true);
   if (c === 'teacher') return editTeacher();
   if (c === 'lock') return lockMenu();
   if (c === 'clear') {
-    const c2 = await askChoice('Browser-Zwischenspeicher leeren', `Alle Daten der Korrekturhilfe werden aus <b>diesem Browser</b> entfernt (Eingaben, Ansichtseinstellungen, gemerkter Ordnerzugriff).${dirty ? '<br><br><b style="color:var(--err-ink)">Achtung: Es gibt ungespeicherte Änderungen – diese gehen verloren.</b>' : ''}<br><br>Die Datei <span class="mono">${SAVE_NAME}</span> im Ordner und die Tagessicherungen bleiben erhalten und können mit „Öffnen …“ wieder geladen werden.`,
+    const c2 = await askChoice('Browser-Zwischenspeicher leeren', `Alle Daten der Korrekturhilfe werden aus <b>diesem Browser</b> entfernt (Eingaben, Ansichtseinstellungen, gemerkter Ordnerzugriff).${dirty ? '<br><br><b style="color:var(--err-ink)">Achtung: Es gibt ungespeicherte Änderungen – diese gehen verloren.</b>' : ''}<br><br>Die Datei <span class="mono">${saveName()}</span> im Ordner und die Tagessicherungen bleiben erhalten und können mit „Öffnen …“ wieder geladen werden.`,
       [['cancel', 'Abbrechen'], ...(dirty ? [['save', 'Erst speichern', 'pri']] : []), ['ok', 'Zwischenspeicher leeren', 'danger']]);
     if (c2 === 'save') { await saveFile(false); return; }
     if (c2 !== 'ok') return;
@@ -1664,7 +1673,7 @@ async function storageMenu() {
 function iosStoreHtml() {
   const w = x => x ? new Date(x).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–';
   return `<b>Auf dem ${DEVICE_KIND}</b> merkt sich die Korrekturhilfe jede Eingabe sofort im Speicher dieser Web-App – auch nach dem Schließen oder einem Neustart ist alles wieder da.${STANDALONE ? '' : `<br><br><b style="color:var(--err-ink)">Achtung: Die Korrekturhilfe läuft gerade in einem normalen Safari-Tab.</b> Safari löscht die Daten einer Seite, die etwa sieben Tage nicht genutzt wurde. Bitte über Teilen › „Zum Home-Bildschirm“ als Web-App einrichten und immer über das Symbol starten. Der Tab und die Web-App haben getrennte Speicher.`}
-    <br><br><b>Sichern:</b> „Speichern“ öffnet das Teilen-Menü. Dort <b>„In Dateien sichern“</b> wählen, den Ordner wählen (z. B. iCloud Drive oder OneDrive, am besten derselbe Ordner wie am PC) und die vorhandene Datei <span class="mono">${SAVE_NAME}</span> <b>ersetzen</b>. „Öffnen …“ lädt eine Datei wieder.
+    <br><br><b>Sichern:</b> „Speichern“ öffnet das Teilen-Menü. Dort <b>„In Dateien sichern“</b> wählen, den Ordner wählen (z. B. iCloud Drive oder OneDrive, am besten derselbe Ordner wie am PC) und die vorhandene Datei <span class="mono">${saveName()}</span> <b>ersetzen</b>. „Öffnen …“ lädt eine Datei wieder.
     <br><br><b>PC und ${DEVICE_KIND} abwechselnd:</b> vor dem Wechsel speichern, auf dem anderen Gerät zuerst öffnen. Beim Öffnen warnt die Korrekturhilfe, wenn der Stand auf dem Gerät neuer ist als die Datei.
     <table class="plain" style="margin-top:10px;font-size:13px"><tr><td class="l">Zuletzt gesichert</td><td class="l"><b>${w(db.lastSaved)}</b></td></tr><tr><td class="l">Zuletzt geändert</td><td class="l"><b>${w(LAST_CHANGE)}</b></td></tr><tr><td class="l">App-Sperre</td><td class="l"><b>${lockCfg() ? 'an' + (lockCfg().cred ? ' (Face ID / Touch ID und Passwort)' : ' (Passwort)') : 'aus'}</b></td></tr><tr><td class="l">Sicherung</td><td class="l"><b>${encCfg() ? 'verschlüsselt (Sicherungspasswort)' : 'noch kein Sicherungspasswort'}</b></td></tr><tr><td class="l">Version der Korrekturhilfe</td><td class="l"><b>${APP_VER}</b></td></tr><tr><td class="l">Dauerhafter Speicher</td><td class="l"><b>${PERSIST === true ? 'zugesagt' : PERSIST === false ? 'nicht zugesagt (Daten regelmäßig sichern)' : 'unbekannt'}</b></td></tr></table>`;
 }
@@ -2512,7 +2521,7 @@ function renderMain() {
       <p>Hier verwaltest du die Leistungsnachweise deiner Lerngruppen eines Schuljahres: Punkte je Aufgabe erfassen, Noten automatisch berechnen, Notenspiegel und Rückmeldezettel drucken.</p>
       <p><button class="primary" id="eNew">Schuljahr anlegen</button> <button id="eOpen">Gespeicherte Daten öffnen …</button> <button id="eDemo">Beispiel aus der Excel-Vorlage laden</button></p>
       <p><a href="#" id="eHelp" style="color:var(--acc)">Bebilderte Anleitung öffnen</a></p>
-      <p class="hint">Die Daten bleiben in diesem Browser auf diesem Rechner. Mit „Speichern“ (Strg+S) wird alles in die Datei <span class="mono">Korrekturhilfe_Daten.json</span> im Ordner dieser HTML-Datei geschrieben, zusätzlich entsteht im Unterordner „Sicherungen“ eine Tagessicherung.</p></div>`;
+      <p class="hint">Die Daten bleiben in diesem Browser auf diesem Rechner. Mit „Speichern“ (Strg+S) wird alles in die Datei <span class="mono">Noten_Kürzel.json</span> im Ordner dieser HTML-Datei geschrieben, zusätzlich entsteht im Unterordner „Sicherungen“ eine Tagessicherung.</p></div>`;
     $('#eNew').onclick = newYear; $('#eDemo').onclick = loadDemo; $('#eOpen').onclick = openFile; $('#eHelp').onclick = e => { e.preventDefault(); $('#btnHelp').click(); }; return;
   }
   const g = findGroup(sel.group);
@@ -2936,6 +2945,7 @@ function renderSeat(g) {
   /* Bearbeiten: Karo so verkleinern, dass der ganze Raum ins Fenster passt */
   let KP = KARO;
   if (tab === 'edit') { const m = $('#main'), aw = (m ? m.clientWidth : 1100) - 40 - 256 - 40, ah = (m ? m.clientHeight : 800) - 250; KP = Math.max(9, Math.min(KARO, Math.floor(aw / W), Math.floor(ah / H))); }
+  else { const m = $('#main'), aw = (m ? m.clientWidth : 1100) - 40 - 28; KP = Math.max(14, Math.min(KARO, Math.floor(aw / W))); }   // Bewerten/Checkliste: Sitzplan an die Breite anpassen; sehr breite Räume scrollen seitlich
   const seatHtml = s => {
     const z = seatSize(s), sid = S.at[s.id], st = sid && byId[sid];
     const pos = `left:${s.x * KP}px;top:${s.y * KP}px;width:${z.w * KP}px;height:${z.h * KP}px`;
@@ -2964,7 +2974,7 @@ function renderSeat(g) {
   /* Datum der Stunde (bzw. der Checkliste) immer oben links in der Ecke des Sitzplans */
   const cornerD = tab === 'rate' ? (L ? [L.date, L.topic] : [todayISO(), 'noch keine Stunde']) : tab === 'chk' && C ? [C.date, C.title] : null;
   const corner = cornerD ? `<div class="seatdate" title="${tab === 'chk' ? 'Datum der Checkliste' : 'Datum der Stunde'}"><b>${fmtDate(cornerD[0])}</b>${cornerD[1] ? `<span>${esc(cornerD[1])}</span>` : ''}</div>` : '';
-  const canvas = `<div class="seatroom${corner ? ' hasdate' : ''}">${corner}${S.board === 'n' ? board : ''}<div class="seatcanvas${tab === 'edit' ? ' karo' : ''}${tab === 'edit' && sel.seatAdd ? ' adding' : ''}" id="seatCanvas" style="width:${W * KP}px;height:${H * KP}px;background-size:${KP}px ${KP}px;--kz:${(KP / KARO).toFixed(3)}">${S.seats.map(seatHtml).join('')}</div>${S.board !== 'n' ? board : ''}</div>`;
+  const canvas = `<div class="seatroom${corner ? ' hasdate' : ''}${tab !== 'edit' ? ' scrollx' : ''}">${corner}${S.board === 'n' ? board : ''}<div class="seatcanvas${tab === 'edit' ? ' karo' : ''}${tab === 'edit' && sel.seatAdd ? ' adding' : ''}" id="seatCanvas" style="width:${W * KP}px;height:${H * KP}px;background-size:${KP}px ${KP}px;--kz:${(KP / KARO).toFixed(3)}">${S.seats.map(seatHtml).join('')}</div>${S.board !== 'n' ? board : ''}</div>`;
   const tabs = `<span class="vtabs"><button data-stab="edit" class="${tab === 'edit' ? 'on' : ''}">Sitzplan bearbeiten</button><button data-stab="rate" class="${tab === 'rate' ? 'on' : ''}">Bewerten</button><button data-stab="list" class="${tab === 'list' ? 'on' : ''}">Übersicht</button><button data-stab="cmt" class="${tab === 'cmt' ? 'on' : ''}">Kommentare</button><button data-stab="chk" class="${tab === 'chk' ? 'on' : ''}">Checkliste</button></span>`;
   const num = (k, lab, w = 44) => `<div class="field"><label>${lab}</label>${stepper(`<input type="text" data-pre="${k}" value="${PR[k]}" style="width:${w}px">`)}</div>`;
   let body = '';
@@ -3563,6 +3573,7 @@ function fitGrid() {
   gw.style.maxHeight = h + 'px';
 }
 window.addEventListener('resize', () => fitGrid());
+{ let rz = 0, lw = innerWidth; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (Math.abs(innerWidth - lw) > 40 && sel.view === 'seat' && !document.activeElement?.matches?.('input, textarea')) { lw = innerWidth; render(); } }, 250); }); }   // Sitzplan nach Drehen des iPads neu einpassen
 /* Eingabe in der Tabelle: Tabelle ganz ins Fenster holen (Fußzeile mit Mittelwerten sichtbar) und
    immer eine weitere Zeile über bzw. unter dem Feld zeigen – Kopf- und Fußzeile bleiben stehen */
 function keepCellVisible(inp) {
@@ -5754,7 +5765,7 @@ function renderHelp() {
       <li><b>Speichern</b> (Strg+S) nicht vergessen.</li></ol>
       ${fig('app', 'Aufbau: links Lerngruppen mit Kategorien (▼) und Leistungsnachweisen (●), oben Schuljahr, Speichern und Anleitung, in der Mitte der geöffnete Leistungsnachweis mit seinen Tabs.')}`],
     ['save', 'Speichern & Sicherungen', `
-      <p>Gespeichert wird in die Datei <span class="mono">Korrekturhilfe_Daten.json</span> <b>im selben Ordner wie diese HTML-Datei</b>. Bei jedem Speichern entsteht zusätzlich im Unterordner <span class="mono">Sicherungen</span> eine Tagessicherung (z. B. <span class="mono">Korrekturhilfe_Daten_261122.json</span>).</p>
+      <p>Gespeichert wird in die Datei <span class="mono">Noten_Kürzel.json</span> <b>im selben Ordner wie diese HTML-Datei</b>. Bei jedem Speichern entsteht zusätzlich im Unterordner <span class="mono">Sicherungen</span> eine Tagessicherung (z. B. <span class="mono">Noten_SE_261122.json</span>). Der Dateiname enthält das <b>Kürzel</b> der Lehrkraft (oben rechts, „Lehrkraft …“); ohne Kürzel den Namen, sonst „NN“. Ältere Dateien mit dem Namen <span class="mono">Korrekturhilfe_Daten.json</span> lassen sich weiter öffnen.</p>
       ${fig('header', 'Oben rechts: Speicherstatus (orange = ungespeichert, grün = gespeichert, mit Datum und Uhrzeit; darunter der Speicherordner, so vollständig wie Platz ist, bis zu zwei Zeilen – sonst vorne gekürzt, vollständig beim Darüberfahren bzw. per Klick), Speichern, Öffnen, Lehrkraft (Personen-Symbol mit Kürzel), ⚙ für Speicherort, Ordnerzugriff, Kopie und Zwischenspeicher sowie die Anleitung.')}
       <ul><li>Beim <b>ersten Speichern</b> fragt der Browser einmalig nach dem Ordner – bitte den Ordner wählen, in dem die Korrekturhilfe liegt.</li>
       <li><b>Öffnen …</b> lädt die gespeicherte Datei oder eine Tagessicherung (Wiederherstellen).</li>
@@ -5768,7 +5779,7 @@ function renderHelp() {
       <li>Jede Eingabe wird sofort im Speicher der Web-App gemerkt – auch nach dem Schließen oder einem Neustart ist alles da. Weg sind die Daten nur, wenn das Symbol gelöscht wird oder unter Einstellungen › Safari die Websitedaten gelöscht werden.</li>
       <li>Eine neue Version der HTML-Datei unter <b>derselben Adresse</b> übernimmt die Daten; eine neue Adresse beginnt leer.</li></ul>
       <h4>Sichern und Öffnen</h4>
-      <ul><li><b>Speichern</b> öffnet das Teilen-Menü: <b>„In Dateien sichern“</b>, Ordner wählen (iCloud Drive, OneDrive …) und die vorhandene <span class="mono">Korrekturhilfe_Daten.json</span> <b>ersetzen</b>. Tagessicherungen gibt es auf dem iPad nicht.</li>
+      <ul><li><b>Speichern</b> öffnet das Teilen-Menü: <b>„In Dateien sichern“</b>, Ordner wählen (iCloud Drive, OneDrive …) und die vorhandene <span class="mono">Noten_Kürzel.json</span> <b>ersetzen</b>. Tagessicherungen gibt es auf dem iPad nicht.</li>
       <li><b>Öffnen …</b> wählt eine Datei aus der Dateien-App.</li>
       <li>Ist die letzte Sicherung länger als einen Tag her oder wurde seitdem viel geändert, erscheint unten eine <b>Erinnerung</b>.</li></ul>
       <h4>PC und iPad abwechselnd</h4>
@@ -5789,7 +5800,7 @@ function renderHelp() {
     ['privacy', 'Datenschutz, Browser & Zwischenspeicher', `
       <h4>Alle Daten bleiben auf deinem Rechner</h4>
       <ul><li>Die Korrekturhilfe arbeitet <b>vollständig lokal</b>: Es werden <b>keine Daten ins Internet übertragen</b>, es gibt keinen Server und kein Benutzerkonto. Das Tool funktioniert auch ganz ohne Internetverbindung.</li>
-      <li>Gespeichert wird an genau zwei Stellen: in der Datei <span class="mono">Korrekturhilfe_Daten.json</span> (samt Tagessicherungen) im Ordner der Korrekturhilfe und im <b>Zwischenspeicher des Browsers</b> auf diesem Rechner, der alle Eingaben zwischen zwei Speichervorgängen festhält.</li>
+      <li>Gespeichert wird an genau zwei Stellen: in der Datei <span class="mono">Noten_Kürzel.json</span> (samt Tagessicherungen) im Ordner der Korrekturhilfe und im <b>Zwischenspeicher des Browsers</b> auf diesem Rechner, der alle Eingaben zwischen zwei Speichervorgängen festhält.</li>
       <li>Da es sich um personenbezogene Daten handelt: Ordner und Rechner wie andere Notenunterlagen schützen (dienstliches bzw. von der Schule zugelassenes Gerät, Passwortschutz, verschlüsselter Datenträger) und die Vorgaben deiner Schule beachten. Für einen anderen Rechner einfach den ganzen Ordner mitnehmen.</li></ul>
       <h4>Empfohlener Browser</h4>
       <p><b>Google Chrome oder Microsoft Edge</b> in aktueller Version. Nur diese beiden können direkt in den Ordner speichern, Tagessicherungen anlegen und die Ordnerfreigabe dauerhaft merken. Firefox und Safari funktionieren für Eingabe und Ausdruck ebenfalls, laden beim Speichern aber jedes Mal eine Datei in den Download-Ordner.</p>
@@ -6004,7 +6015,7 @@ function renderHelp() {
       <tr><td class="l"><kbd>Esc</kbd></td><td class="l">Dialog schließen</td></tr></tbody></table>
       <p class="hint">Am Mac statt <kbd>Strg</kbd> die Befehlstaste <kbd>⌘</kbd> verwenden, z. B. <kbd>⌘</kbd>+<kbd>K</kbd> und <kbd>⌘</kbd>+<kbd>Enter</kbd>. Auf dem iPad mit externer Tastatur ebenfalls <kbd>⌘</kbd> statt <kbd>Strg</kbd>, und zum nächsten Feld <kbd>Alt</kbd>+<kbd>Tab</kbd> statt <kbd>Tab</kbd>.</p>`],
     ['versions', 'Versionen', `
-      <p>Hier sind die Änderungen der einzelnen Versionen festgehalten, die neueste zuerst. Die eigenen Daten (Datei <span class="mono">Korrekturhilfe_Daten.json</span>) funktionieren mit jeder neueren Version weiter.</p>
+      <p>Hier sind die Änderungen der einzelnen Versionen festgehalten, die neueste zuerst. Die eigenen Daten (Datei <span class="mono">Noten_Kürzel.json</span>) funktionieren mit jeder neueren Version weiter.</p>
       <h4>Version vom 11.12.2026 (iPad)</h4>
       <ul><li><b>iPad als Web-App</b> vom Home-Bildschirm: Speichern über das Teilen-Menü („In Dateien sichern“), Öffnen aus der Dateien-App, dauerhafter Speicher.</li>
       <li><b>Erinnerung</b> an die Sicherung; <b>Warnung beim Öffnen</b>, wenn Gerät und Datei unterschiedlich aktuell sind; Hinweis nach längerer Pause.</li>
@@ -6190,7 +6201,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '11.12.2026 · Zeiträume 3';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '12.12.2026 · Icon, Sitzplan, Dateiname';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
