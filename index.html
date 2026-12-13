@@ -309,6 +309,10 @@ table.grid .cmb:hover:not(.has){background:#e3f0ec}
 #pmpal{position:fixed;z-index:55;display:none;gap:3px;padding:4px;background:#fff;border:1px solid var(--line);border-radius:9px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 #pmpal button{min-width:34px;padding:4px 6px;font-weight:700;font-size:14px;border-radius:6px}
 #pmpal button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#ogpal{position:fixed;z-index:56;display:none;flex-wrap:wrap;gap:4px;padding:6px;max-width:330px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+#ogpal button{min-width:44px;min-height:40px;padding:4px 6px;font-weight:700;font-size:16px;border-radius:7px}
+#ogpal button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#ogpal button.auto{flex-basis:100%;font-weight:500;font-size:14px}
 #pmpal button.clr{font-weight:400;color:var(--muted);min-width:26px}
 table.grid input.sc.pm{font-weight:700;cursor:pointer;caret-color:transparent}
 table.plain.sthead{border-collapse:separate;border-spacing:0}
@@ -812,7 +816,9 @@ body.ios #pPrint{display:none !important}
 #pdfBusy div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:16px;padding:22px 30px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.15)}
 #pdfBusy span{color:var(--muted);font-size:13.5px}
 @media print{#pdfBusy{display:none}}
-#slider{position:fixed;z-index:80;width:90px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);pointer-events:none;-webkit-user-select:none;user-select:none}
+#slider{position:fixed;z-index:80;width:90px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#slider .slok{margin-top:4px;min-height:36px;width:100%;font-size:15px;font-weight:700;background:var(--acc);color:#fff;border:0;border-radius:8px}
+#slider .slt,#slider .sll{cursor:ns-resize}
 #slider .slh{font-size:11px;color:var(--muted)}
 #slider .slt{position:relative;width:14px;border-radius:7px;background:#e6ebe8}
 #slider .slf{position:absolute;left:0;right:0;bottom:0;border-radius:7px;background:var(--acc)}
@@ -833,6 +839,10 @@ td.slon{outline:3px solid var(--acc);outline-offset:-3px}
   table.grid .cmb{width:22px;height:22px;min-height:0}
   table.grid td.scc .cmb:not(.has)::before,table.grid td.scc .cmb:not(.has)::after{opacity:0}
   table.grid td.scc:focus-within .cmb:not(.has)::before,table.grid td.scc:focus-within .cmb:not(.has)::after{opacity:.8}
+  table.grid td.scc:hover:not(:focus-within) .cmb:not(.has)::before,table.grid td.scc:hover:not(:focus-within) .cmb:not(.has)::after{opacity:0}   /* Safari: Sichtbarwerden beim „Überfahren“ würde den ersten Fingertipp schlucken */
+  table.grid tr:hover .nachb:not(.has),table.grid tr:hover .gcb:not(.has){opacity:.45}
+  #stepPal{position:fixed;z-index:56;display:none;gap:4px;padding:4px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+  #stepPal button{min-width:52px;min-height:40px;font-size:20px;font-weight:700;border-radius:7px;padding:0 10px}
   table.grid .cmb.has{background:linear-gradient(135deg,#1f6f5c 0 38%,transparent 38%)}
   table.grid .nbx{width:18px;height:18px;min-height:0;line-height:17px;font-size:13px;opacity:.6}
   table.grid th .tdel,table.grid th.task:hover .tdel{display:block;min-height:0;padding:2px 5px;opacity:.6}
@@ -1245,7 +1255,7 @@ function autoGroups(t) {
   t.tasks.forEach((a, i) => { a.group = p[i] && (p[i - 1] === p[i] || p[i + 1] === p[i]) ? p[i] : ''; });
 }
 /* Gesamtnote manuell überschreiben: t.og = { sid: '11' | '2-' | '+' … } im Notensystem des Leistungsnachweises */
-const ogCell = r => `<td class="ogc sep"><button class="krst" tabindex="-1" data-ogr="${r}" title="manuelle Gesamtnote zurücknehmen – wieder automatisch">↺</button><input class="og" data-r="${r}" autocomplete="off"></td>`;
+const ogCell = r => `<td class="ogc sep"><button class="krst" tabindex="-1" data-ogr="${r}" title="manuelle Gesamtnote zurücknehmen – wieder automatisch">↺</button><input class="og" data-r="${r}" autocomplete="off"${TOUCH_UI ? ' readonly' : ''}></td>`;
 function refreshOG(t, C, tb) {   // Feld „Gesamt“: automatisch ermittelte Note, manuell überschriebene orange
   C.rows.forEach((r, i) => {
     const inp = tb.querySelector(`input.og[data-r="${i}"]`); if (!inp) return;
@@ -5809,6 +5819,8 @@ function renderHelp() {
       <li><b>Externe Tastatur:</b> Auf dem iPad wechselt man mit <kbd>Alt</kbd>+<kbd>Tab</kbd> zum nächsten Feld (<kbd>Alt</kbd>+<kbd>⇧</kbd>+<kbd>Tab</kbd> zurück) – Safari gibt die Tab-Taste allein nicht an die Korrekturhilfe weiter. Enter bzw. ↓ springt zur nächsten Person, → am Feldende zur nächsten Aufgabe.</li>
       <li>Notenspiegel und Punkteverteilung: <b>Spaltenkopf antippen</b> (erneut antippen schließt). Kommentare einer Zelle erscheinen beim Antippen der Zelle.</li>
       <li>Sitzplan bearbeiten: <b>Namen antippen, dann den Platz antippen</b> (besetzt = tauschen, Liste „Ohne Platz“ = Platz frei). Plätze am Griff ✥ verschieben.</li>
+      <li><b>Punkte eingeben:</b> Feld antippen und Zahl tippen; daneben erscheint eine Leiste <b>− / +</b> (± 0,5 Punkte bzw. eine Stufe). Lange drücken öffnet den Schieberegler; er bleibt offen, bis „✓ fertig“ oder daneben getippt wird – auf der Skala tippen oder ziehen stellt den Wert ein.</li>
+      <li><b>Gesamtnote ändern:</b> Feld in der Spalte „Gesamt“ antippen – es erscheint eine Auswahl der Noten bzw. Punkte; „↺ automatisch ermitteln“ nimmt die Änderung zurück.</li>
       <li><b>Platz im Sitzplan lange drücken</b> (Bewerten): Schieberegler −− … ++ – Finger nach oben = besser, nach unten = schlechter; Loslassen übernimmt. Ebenso in Skala-Feldern und bei Kriterien.</li>
       <li>Bewerten im Sitzplan: linker Rand, Mitte, rechter Rand antippen wie mit der Maus; <b>f</b>, <b>×</b> und das Kommentar-Symbol sind immer sichtbar.</li>
       <li><b>App-Sperre</b> (Schloss oben in der Titelleiste bzw. ⚙ › App-Sperre einrichten; das Schloss sperrt danach sofort): Beim Öffnen und nach einer wählbaren Pause muss die Korrekturhilfe mit <b>Face ID / Touch ID</b> oder dem <b>Passwort</b> entsperrt werden. In der App-Übersicht sind die Daten verborgen. Passwort vergessen: nur Zurücksetzen (alle Daten auf dem Gerät werden gelöscht, danach die gesicherte Datei öffnen).</li>
@@ -6219,7 +6231,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '13.12.2026 · Anleitung Skala';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '13.12.2026 · Eingabe iPad';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
@@ -6285,7 +6297,7 @@ function slStart(inp, y) {
   const raw = inp.value.trim(); let v = isNB(raw) ? 0 : parseScore(raw); if (v == null || isNaN(v)) v = 0; v = Math.max(0, Math.min(max, Math.round(v * 2) / 2));
   const steps = max * 2, px = Math.max(8, Math.min(34, 300 / steps)), h = steps * px;
   const box = document.createElement('div'); box.id = 'slider';
-  box.innerHTML = `<div class="slv"></div><div class="slh">max. ${fmtP(max)}</div><div class="slt" style="height:${h}px"><div class="slf"></div><div class="slk"></div></div><div class="slh">0</div>`;
+  box.innerHTML = `<div class="slv"></div><div class="slh">max. ${fmtP(max)}</div><div class="slt" style="height:${h}px"><div class="slf"></div><div class="slk"></div></div><div class="slh">0</div><button class="slok">✓ fertig</button>`;
   document.body.appendChild(box);
   const rc = inp.getBoundingClientRect();
   /* Regler so legen, dass der aktuelle Wert auf Höhe des Fingers liegt */
@@ -6293,7 +6305,26 @@ function slStart(inp, y) {
   let left = rc.right + 12; if (left + 90 > innerWidth) left = rc.left - 90 - 12;
   box.style.top = top + 'px'; box.style.left = left + 'px';
   SL = { inp, y0: y, start: v, v, max, px, h, box };
-  inp.closest('td')?.classList.add('slon'); slDraw();
+  inp.closest('td')?.classList.add('slon'); slDraw(); slWire(box);
+}
+/* Der Regler bleibt nach dem Loslassen offen: direkt auf der Skala tippen oder ziehen, „✓ fertig“ oder ein Tipp daneben schließt ihn */
+function slWire(box) {
+  const at = y => { if (!SL) return;
+    if (SL.sym) { const r = box.querySelector('.sll').getBoundingClientRect(), k = Math.max(0, Math.min(4, Math.floor((y - r.top) / SL.px))), i = 4 - k;
+      if (i !== SL.i) { SL.i = i; SL.moved = true; if (SL.live) SL.apply(PM_ORDER[i]); slSymDraw(); } return; }
+    const r = box.querySelector('.slt').getBoundingClientRect(), f = Math.max(0, Math.min(1, 1 - (y - r.top) / r.height)), v = Math.round(f * SL.max * 2) / 2;
+    if (v !== SL.v) { SL.v = v; setCell(SL.inp, fmtP(v)); slDraw(); } };
+  const ok = e => { e.preventDefault(); e.stopPropagation(); slEnd(true); };
+  box.querySelector('.slok').addEventListener('touchend', ok, { passive: false });
+  box.querySelector('.slok').addEventListener('click', ok);
+  const onTrack = e => e.target.closest && e.target.closest('.slt, .sll, .slv, .slh');
+  box.addEventListener('touchstart', e => { e.stopPropagation(); if (SL) SL.sticky = true; if (onTrack(e)) { e.preventDefault(); at(e.touches[0].clientY); } }, { passive: false });
+  box.addEventListener('touchmove', e => { e.stopPropagation(); e.preventDefault(); if (e.touches[0]) at(e.touches[0].clientY); }, { passive: false });
+  box.addEventListener('touchend', e => { e.stopPropagation(); }, { passive: true });
+  let down = false;
+  box.addEventListener('mousedown', e => { if (!onTrack(e)) return; down = true; at(e.clientY); e.preventDefault(); });
+  window.addEventListener('mousemove', e => { if (down) at(e.clientY); });
+  window.addEventListener('mouseup', () => { down = false; });
 }
 function slEnd(commit) {
   if (!SL) return; const S = SL; SL = null; S.box.remove();
@@ -6306,7 +6337,7 @@ function slSymStart(el, y, cur, apply, live) {
   let i = PM_ORDER.indexOf(cur); const empty = i < 0; if (empty) i = 2;
   const px = 46, h = px * 4;
   const box = document.createElement('div'); box.id = 'slider'; box.className = 'sym';
-  box.innerHTML = `<div class="slv"></div><div class="sll" style="height:${h + px}px">${[...PM_ORDER].reverse().map(x => `<span data-s="${x}" style="height:${px}px">${x}</span>`).join('')}</div>`;
+  box.innerHTML = `<div class="slv"></div><div class="sll" style="height:${h + px}px">${[...PM_ORDER].reverse().map(x => `<span data-s="${x}" style="height:${px}px">${x}</span>`).join('')}</div><button class="slok">✓ fertig</button>`;
   document.body.appendChild(box);
   const rc = el.getBoundingClientRect();
   let top = y - (4 - i) * px - px / 2 - 52; top = Math.max(6, Math.min(innerHeight - h - px - 70, top));
@@ -6314,7 +6345,7 @@ function slSymStart(el, y, cur, apply, live) {
   box.style.top = top + 'px'; box.style.left = left + 'px';
   SL = { sym: true, el, y0: y, start: empty ? -1 : i, i, px, box, apply, live };
   if (empty) SL.start = -1;
-  el.classList.add('slon'); slSymDraw();
+  el.classList.add('slon'); slSymDraw(); slWire(box);
 }
 function slSymDraw() {
   const v = PM_ORDER[SL.i]; SL.box.querySelector('.slv').textContent = v;
@@ -6322,6 +6353,7 @@ function slSymDraw() {
 }
 document.addEventListener('touchstart', e => {
   clearTimeout(SL_WAIT); SL_WAIT = null;
+  if (SL && SL.sticky && !(e.target.closest && e.target.closest('#slider'))) { slEnd(true); }   // Tipp neben den offenen Regler schließt ihn
   if (e.touches.length !== 1 || !e.target.closest) return;
   const t = e.touches[0], x0 = t.clientX, y0 = t.clientY;
   const seat = SEAT_RATE && e.target.closest('.seat2.rate[data-rsid]:not(.chk)');
@@ -6340,16 +6372,73 @@ var SL_WAIT_POS = null;
 document.addEventListener('touchmove', e => {
   const t = e.touches[0]; if (!t) return;
   if (SL_WAIT && SL_WAIT_POS && Math.hypot(t.clientX - SL_WAIT_POS.x0, t.clientY - SL_WAIT_POS.y0) > 8) { clearTimeout(SL_WAIT); SL_WAIT = null; }
-  if (!SL) return;
+  if (!SL || SL.sticky) return;
   e.preventDefault();
   if (SL.sym) { const base = SL.start < 0 ? 2 : SL.start, i = Math.max(0, Math.min(4, base + Math.round((SL.y0 - t.clientY) / SL.px)));
     if (i !== SL.i) { SL.i = i; SL.moved = true; if (SL.live) SL.apply(PM_ORDER[i]); slSymDraw(); } return; }
   const v = Math.max(0, Math.min(SL.max, SL.start + Math.round((SL.y0 - t.clientY) / SL.px) * 0.5));
   if (v !== SL.v) { SL.v = v; setCell(SL.inp, fmtP(v)); slDraw(); }
 }, { passive: false, capture: true });
-document.addEventListener('touchend', e => { clearTimeout(SL_WAIT); SL_WAIT = null; if (SL) { e.preventDefault(); slEnd(true); } }, { passive: false, capture: true });
-document.addEventListener('touchcancel', () => { clearTimeout(SL_WAIT); SL_WAIT = null; slEnd(false); }, { passive: true, capture: true });
+document.addEventListener('touchend', e => { clearTimeout(SL_WAIT); SL_WAIT = null; if (SL && !SL.sticky) { e.preventDefault(); SL.sticky = true; } }, { passive: false, capture: true });   // offen lassen – weiter direkt am Regler einstellen
+document.addEventListener('touchcancel', () => { clearTimeout(SL_WAIT); SL_WAIT = null; if (SL) SL.sticky = true; }, { passive: true, capture: true });   // iPadOS bricht lange Berührungen manchmal ab – Regler bleibt trotzdem offen
 
+
+/* iPad: Gesamtnote eines Leistungsnachweises per Auswahl ändern (Feld antippen) – ohne Tastatur */
+var OGPAL = null;
+function ogPalHide() { if (OGPAL) OGPAL.style.display = 'none'; }
+function ogPalShow(inp) {
+  const [t, g] = findTest(sel.test); if (!t) return;
+  if (!OGPAL) { OGPAL = document.createElement('div'); OGPAL.id = 'ogpal'; document.body.appendChild(OGPAL);
+    OGPAL.addEventListener('mousedown', e => e.preventDefault());
+    OGPAL.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !OGPAL.inp) return; const i = OGPAL.inp;
+      if (b.dataset.v === '\u0000x') { ogPalHide(); i.blur(); return; }
+      i.value = b.dataset.v; i.dispatchEvent(new Event('input', { bubbles: true })); ogPalHide(); i.blur(); }); }
+  const opts = []; for (let m = 15; m >= 0; m--) { const v = gradeOfMss(m, t.mode); if (!opts.includes(v)) opts.push(v); }
+  const cur = inp.classList.contains('man') ? inp.value.trim() : '';
+  OGPAL.inp = inp;
+  OGPAL.innerHTML = opts.map(v => `<button data-v="${esc(v)}" class="${v === cur ? 'on' : ''}">${esc(v)}</button>`).join('') +
+    `<button class="auto" data-v="">↺ automatisch ermitteln</button><button class="auto" data-v="\u0000x">Schließen</button>`;
+  OGPAL.style.display = 'flex';
+  const rc = inp.getBoundingClientRect(); let x = rc.left + rc.width / 2 - OGPAL.offsetWidth / 2, y = rc.bottom + 4;
+  x = Math.max(6, Math.min(innerWidth - OGPAL.offsetWidth - 6, x)); if (y + OGPAL.offsetHeight > innerHeight - 6) y = Math.max(6, rc.top - OGPAL.offsetHeight - 4);
+  OGPAL.style.left = x + 'px'; OGPAL.style.top = y + 'px';
+}
+document.addEventListener('focusin', e => { if (!TOUCH_UI) return; if (e.target.matches && e.target.matches('input.og')) ogPalShow(e.target); else if (!(OGPAL && OGPAL.contains(e.target))) ogPalHide(); });
+document.addEventListener('click', e => { if (OGPAL && OGPAL.style.display === 'flex' && !OGPAL.contains(e.target) && !(e.target.matches && e.target.matches('input.og'))) ogPalHide(); }, true);
+document.addEventListener('scroll', () => ogPalHide(), true);
+
+/* iPad: Punktefelder – Antippen setzt den Cursor sicher ins Feld (Tastatur), darunter eine Leiste − / + (± 0,5 bzw. eine Stufe) */
+const STEP_SEL = '#grid input.sc:not(.pm), #kgrid input.kp, #kgrid input.kf, #kgrid input.ka';
+var STEPPAL = null, TAP = null;
+function stepPalShow(inp) {
+  if (!STEPPAL) { STEPPAL = document.createElement('div'); STEPPAL.id = 'stepPal';
+    STEPPAL.innerHTML = '<button data-k="-" title="weniger">−</button><button data-k="+" title="mehr">+</button>';
+    document.body.appendChild(STEPPAL);
+    STEPPAL.addEventListener('mousedown', e => e.preventDefault());   // Fokus und Tastatur bleiben im Feld
+    STEPPAL.addEventListener('touchend', e => { const b = e.target.closest('button'); if (!b || !STEPPAL.inp) return; e.preventDefault();
+      STEPPAL.inp.dispatchEvent(new KeyboardEvent('keydown', { key: b.dataset.k, bubbles: true, cancelable: true })); stepPalPlace(); }, { passive: false });
+    STEPPAL.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !STEPPAL.inp) return;
+      STEPPAL.inp.dispatchEvent(new KeyboardEvent('keydown', { key: b.dataset.k, bubbles: true, cancelable: true })); stepPalPlace(); }); }
+  STEPPAL.inp = inp; STEPPAL.style.display = 'flex'; stepPalPlace();
+}
+function stepPalPlace() {
+  const inp = STEPPAL && STEPPAL.inp; if (!inp || !inp.isConnected) return stepPalHide();
+  const rc = inp.getBoundingClientRect(); let x = rc.right + 4, y = rc.top + rc.height / 2 - STEPPAL.offsetHeight / 2;
+  if (x + STEPPAL.offsetWidth > innerWidth - 6) x = rc.left - STEPPAL.offsetWidth - 4;
+  STEPPAL.style.left = Math.max(6, x) + 'px'; STEPPAL.style.top = Math.max(6, y) + 'px';
+}
+function stepPalHide() { if (STEPPAL) { STEPPAL.style.display = 'none'; STEPPAL.inp = null; } }
+document.addEventListener('focusin', e => { if (!TOUCH_UI) return; if (e.target.matches && e.target.matches(STEP_SEL)) stepPalShow(e.target); else if (!(STEPPAL && STEPPAL.contains(e.target))) stepPalHide(); });
+document.addEventListener('focusout', e => { if (!TOUCH_UI || !STEPPAL) return; setTimeout(() => { if (!document.activeElement || !document.activeElement.matches || !document.activeElement.matches(STEP_SEL)) stepPalHide(); }, 50); });
+document.addEventListener('scroll', () => { if (STEPPAL && STEPPAL.style.display === 'flex') stepPalPlace(); }, true);
+/* Kurzer Fingertipp auf ein Eingabefeld der Tabellen: selbst fokussieren (Safari verwirft sonst manchmal den ersten Tipp) */
+document.addEventListener('touchstart', e => {
+  const t = e.touches[0], inp = e.touches.length === 1 && e.target.closest && e.target.closest('#grid input, #kgrid input, input.og');
+  TAP = inp ? { inp, x: t.clientX, y: t.clientY, t0: Date.now() } : null;
+}, { passive: true, capture: true });
+document.addEventListener('touchmove', e => { if (TAP && e.touches[0] && Math.hypot(e.touches[0].clientX - TAP.x, e.touches[0].clientY - TAP.y) > 8) TAP = null; }, { passive: true, capture: true });
+document.addEventListener('touchend', () => { const T = TAP; TAP = null; if (!T || SL || Date.now() - T.t0 > 450 || T.inp.disabled) return;
+  if (document.activeElement !== T.inp) T.inp.focus(); }, { passive: true, capture: true });
 /* Sitzplan: angetippten Namen mit Esc wieder lösen */
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && SEAT_PICK) { SEAT_PICK = null; $$('.picked, .pickt').forEach(x => x.classList.remove('picked', 'pickt')); } });
 
