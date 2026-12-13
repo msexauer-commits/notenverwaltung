@@ -5819,7 +5819,7 @@ function renderHelp() {
       <li><b>Externe Tastatur:</b> Auf dem iPad wechselt man mit <kbd>Alt</kbd>+<kbd>Tab</kbd> zum nächsten Feld (<kbd>Alt</kbd>+<kbd>⇧</kbd>+<kbd>Tab</kbd> zurück) – Safari gibt die Tab-Taste allein nicht an die Korrekturhilfe weiter. Enter bzw. ↓ springt zur nächsten Person, → am Feldende zur nächsten Aufgabe.</li>
       <li>Notenspiegel und Punkteverteilung: <b>Spaltenkopf antippen</b> (erneut antippen schließt). Kommentare einer Zelle erscheinen beim Antippen der Zelle.</li>
       <li>Sitzplan bearbeiten: <b>Namen antippen, dann den Platz antippen</b> (besetzt = tauschen, Liste „Ohne Platz“ = Platz frei). Plätze am Griff ✥ verschieben.</li>
-      <li><b>Punkte eingeben:</b> Feld antippen und Zahl tippen; daneben erscheint eine Leiste <b>− / +</b> (± 0,5 Punkte bzw. eine Stufe). Lange drücken öffnet den Schieberegler; er bleibt offen, bis „✓ fertig“ oder daneben getippt wird – auf der Skala tippen oder ziehen stellt den Wert ein.</li>
+      <li><b>Punkte eingeben:</b> Feld antippen und Zahl tippen; mit Tastatur ändern <b>+ / −</b> um 0,5 Punkte bzw. eine Stufe. Lange drücken öffnet den Schieberegler; er bleibt offen, bis „✓ fertig“ oder daneben getippt wird – auf der Skala tippen oder ziehen stellt den Wert ein.</li>
       <li><b>Gesamtnote ändern:</b> Feld in der Spalte „Gesamt“ antippen – es erscheint eine Auswahl der Noten bzw. Punkte; „↺ automatisch ermitteln“ nimmt die Änderung zurück.</li>
       <li><b>Platz im Sitzplan lange drücken</b> (Bewerten): Schieberegler −− … ++ – Finger nach oben = besser, nach unten = schlechter; Loslassen übernimmt. Ebenso in Skala-Feldern und bei Kriterien.</li>
       <li>Bewerten im Sitzplan: linker Rand, Mitte, rechter Rand antippen wie mit der Maus; <b>f</b>, <b>×</b> und das Kommentar-Symbol sind immer sichtbar.</li>
@@ -6231,7 +6231,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '13.12.2026 · Eingabe iPad';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '13.12.2026 · Eingabe iPad 2';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
@@ -6428,7 +6428,6 @@ function stepPalPlace() {
   STEPPAL.style.left = Math.max(6, x) + 'px'; STEPPAL.style.top = Math.max(6, y) + 'px';
 }
 function stepPalHide() { if (STEPPAL) { STEPPAL.style.display = 'none'; STEPPAL.inp = null; } }
-document.addEventListener('focusin', e => { if (!TOUCH_UI) return; if (e.target.matches && e.target.matches(STEP_SEL)) stepPalShow(e.target); else if (!(STEPPAL && STEPPAL.contains(e.target))) stepPalHide(); });
 document.addEventListener('focusout', e => { if (!TOUCH_UI || !STEPPAL) return; setTimeout(() => { if (!document.activeElement || !document.activeElement.matches || !document.activeElement.matches(STEP_SEL)) stepPalHide(); }, 50); });
 document.addEventListener('scroll', () => { if (STEPPAL && STEPPAL.style.display === 'flex') stepPalPlace(); }, true);
 /* Kurzer Fingertipp auf ein Eingabefeld der Tabellen: selbst fokussieren (Safari verwirft sonst manchmal den ersten Tipp) */
