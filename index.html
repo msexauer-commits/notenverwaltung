@@ -309,6 +309,12 @@ table.grid .cmb:hover:not(.has){background:#e3f0ec}
 #pmpal{position:fixed;z-index:55;display:none;gap:3px;padding:4px;background:#fff;border:1px solid var(--line);border-radius:9px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 #pmpal button{min-width:34px;padding:4px 6px;font-weight:700;font-size:14px;border-radius:6px}
 #pmpal button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#gradePick{position:fixed;z-index:56;display:none;flex-wrap:wrap;gap:4px;padding:6px;max-width:330px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+#gradePick button{min-width:40px;min-height:34px;padding:3px 6px;font-weight:700;font-size:15px;border-radius:7px}
+#gradePick button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+#gradePick button.auto{flex-basis:100%;font-weight:500;font-size:13.5px}
+button.oov{min-width:48px;padding:3px 8px;font-weight:700;border-radius:6px;background:#fff}
+button.oov.man{background:#fde3c6;border-color:#e07b1a;color:#8a3d00}
 #ogpal{position:fixed;z-index:56;display:none;flex-wrap:wrap;gap:4px;padding:6px;max-width:330px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.2)}
 #ogpal button{min-width:44px;min-height:40px;padding:4px 6px;font-weight:700;font-size:16px;border-radius:7px}
 #ogpal button.on{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -2791,7 +2797,34 @@ function oralStat(g, sid, pid) {
   const f = L.filter(l => (l.marks || {})[sid] === 'f').length;
   const mss = ms.length ? ms.reduce((a, y) => a + PM_MID[y], 0) / ms.length : null;
   const note = ms.length ? ms.reduce((a, y) => a + NOTE_OF(PM_MID[y]), 0) / ms.length : null;   // ++ 1, + 2, o 3, − 4, −− 5
-  return { n: ms.length, f, mss, note, sym: mss == null ? '' : oralLab(g, mss, note) };
+  const auto = mss == null ? '' : oralLab(g, mss, note);
+  /* manuell festgelegte Note für diesen Zeitraum (Sitzplan › Übersicht › Ø antippen) */
+  const ov = ((oralOf(g).over || {})[pid || '*'] || {})[sid];
+  if (ov != null && ov !== '') { const mode = g.defMode || 'MSS', m = parseGrade(ov, mode);
+    if (m != null && !isNaN(m)) return { n: ms.length, f, mss: m, note: NOTE_OF(m), sym: String(ov), man: true, auto }; }
+  return { n: ms.length, f, mss, note, sym: auto };
+}
+/* Note des Zeitraums manuell festlegen bzw. zurücksetzen */
+function oralSetOver(g, pid, sid, v) {
+  const O = oralOf(g); O.over ||= {}; const k = pid || '*'; O.over[k] ||= {};
+  if (v == null || v === '') delete O.over[k][sid]; else O.over[k][sid] = v;
+  if (!Object.keys(O.over[k]).length) delete O.over[k];
+  save();
+}
+/* Auswahlleiste aller Noten bzw. Punkte des Notensystems (für manuelle Noten) */
+function gradePick(anchor, mode, cur, cb) {
+  let P = $('#gradePick'); if (!P) { P = document.createElement('div'); P.id = 'gradePick'; document.body.appendChild(P);
+    P.addEventListener('mousedown', e => e.preventDefault());
+    document.addEventListener('click', e => { if (P.style.display === 'flex' && !P.contains(e.target) && !(P.anchor && P.anchor.contains(e.target))) P.style.display = 'none'; }, true);
+    document.addEventListener('scroll', () => { P.style.display = 'none'; }, true); }
+  const opts = []; for (let m = 15; m >= 0; m--) { const v = gradeOfMss(m, mode); if (!opts.includes(v)) opts.push(v); }
+  P.anchor = anchor;
+  P.innerHTML = opts.map(v => `<button data-v="${esc(v)}" class="${v === cur ? 'on' : ''}">${esc(v)}</button>`).join('') + `<button class="auto" data-v="">↺ berechnete Note verwenden</button>`;
+  P.onclick = e => { const b = e.target.closest('button'); if (!b) return; P.style.display = 'none'; cb(b.dataset.v); };
+  P.style.display = 'flex';
+  const rc = anchor.getBoundingClientRect(); let x = rc.left + rc.width / 2 - P.offsetWidth / 2, y = rc.bottom + 4;
+  x = Math.max(6, Math.min(innerWidth - P.offsetWidth - 6, x)); if (y + P.offsetHeight > innerHeight - 6) y = Math.max(6, rc.top - P.offsetHeight - 4);
+  P.style.left = x + 'px'; P.style.top = y + 'px';
 }
 /* Ø der mündlichen Mitarbeit im Notensystem der Lerngruppe – feiner als die fünf Stufen der Eingabe:
    MSS-Punkte mit einer Nachkommastelle, Noten 1–6 mit einer Nachkommastelle, Noten mit Tendenz (1+ … 6), Skala */
@@ -3065,9 +3098,9 @@ function renderSeat(g) {
     const perBar = `<div class="card seatbar"><div class="row" style="align-items:flex-end;gap:10px;flex-wrap:wrap"><div class="field"><label>Zeitraum</label><select id="oralPer"><option value="">alle Stunden (${O.lessons.length})</option>${PS.map(P => `<option value="${P.id}" ${P.id === pid ? 'selected' : ''}>${esc(periodTxt(P))} – ${periodLessons(g, P.id).length} Stunde(n)</option>`).join('')}</select></div>
       <button id="oralPerEdit">Zeiträume festlegen …</button>${PS.length ? '' : '<span class="hint">z. B. 1. und 2. Halbjahr – dann lässt sich der Ø je Zeitraum getrennt in die Gesamtbewertung übernehmen.</span>'}</div></div>`;
     body = perBar + `<div class="card ovcard"><table class="plain"><thead><tr><th class="l">Name</th>${Ls.map(l => `<th title="${esc(l.topic || '')}"><a href="#" data-golesson="${l.id}" style="color:inherit">${fmtDate(l.date).replace(/^\S+ /, '').slice(0, 6)}</a><button class="ovtog ovh" data-edlesson="${l.id}" title="Datum / Thema ändern">✎</button>${l.topic ? `<br><span class="hint">${esc(l.topic.slice(0, 14))}</span>` : ''}</th>`).join('')}<th class="sep">Anzahl</th><th>fehlt</th><th>Ø</th>${gNoMSS(g) || (g.defMode || 'MSS') === 'MSS' ? '' : '<th>≈ MSS</th>'}</tr></thead>
-      <tbody>${g.students.map(s => { const st = oralStat(g, s.id, pid); return `<tr><td class="l">${esc(s.name)}</td>${Ls.map(l => { const m = (l.marks || {})[s.id]; return `<td style="${m && m !== 'f' ? `background:${symBg(m)}` : m === 'f' ? 'background:repeating-linear-gradient(135deg,#d5d9d6 0 5px,#eceeec 5px 10px)' : ''}" ${m === 'f' ? 'title="fehlt"' : ''}>${m === 'f' ? '<span class="hint">f</span>' : esc(m || '')}</td>`; }).join('')}<td class="num sep">${st.n || ''}</td><td class="num">${st.f || ''}</td><td><b>${st.sym}</b></td>${gNoMSS(g) || (g.defMode || 'MSS') === 'MSS' ? '' : `<td class="num">${st.mss == null ? '' : fmt(st.mss, 1)}</td>`}</tr>`; }).join('')}</tbody></table>
+      <tbody>${g.students.map(s => { const st = oralStat(g, s.id, pid); return `<tr><td class="l">${esc(s.name)}</td>${Ls.map(l => { const m = (l.marks || {})[s.id]; return `<td style="${m && m !== 'f' ? `background:${symBg(m)}` : m === 'f' ? 'background:repeating-linear-gradient(135deg,#d5d9d6 0 5px,#eceeec 5px 10px)' : ''}" ${m === 'f' ? 'title="fehlt"' : ''}>${m === 'f' ? '<span class="hint">f</span>' : esc(m || '')}</td>`; }).join('')}<td class="num sep">${st.n || ''}</td><td class="num">${st.f || ''}</td><td class="oovc"><button class="oov${st.man ? ' man' : ''}" data-oov="${s.id}" title="${st.man ? `manuell festgelegt (berechnet: ${esc(st.auto || '–')}) – antippen zum Ändern` : 'Antippen: Note für diesen Zeitraum manuell festlegen'}">${st.sym || '–'}</button></td>${gNoMSS(g) || (g.defMode || 'MSS') === 'MSS' ? '' : `<td class="num">${st.mss == null ? '' : fmt(st.mss, 1)}</td>`}</tr>`; }).join('')}</tbody></table>
       ${Ls.length ? '' : `<p class="hint">${pid ? 'In diesem Zeitraum gibt es noch keine Stunden.' : 'Noch keine Stunden bewertet.'}</p>`}
-      <p class="hint">${pid ? `Zeitraum ${esc(periodTxt(periodById(g, pid)))}: ` : ''}Ø aus allen Bewertungen (++ = 14, + = 11, o = 8, − = 5, −− = 1 MSS-Punkte); „f“ = fehlt, zählt nicht. Klick auf ein Datum öffnet die Stunde im Sitzplan.</p></div>
+      <p class="hint">${pid ? `Zeitraum ${esc(periodTxt(periodById(g, pid)))}: ` : ''}<b>Ø antippen</b> legt die Note für ${pid ? 'diesen Zeitraum' : 'alle Stunden'} manuell fest (orange markiert; sie zählt dann auch in der Gesamtbewertung); „↺“ nimmt sie zurück. Ø aus allen Bewertungen (++ = 14, + = 11, o = 8, − = 5, −− = 1 MSS-Punkte); „f“ = fehlt, zählt nicht. Klick auf ein Datum öffnet die Stunde im Sitzplan.</p></div>
       <div class="oralcat oralfoot">${(() => { const OC = cats(g).filter(c => c.oral), sh = shares(g), used = new Set(OC.map(c => c.oralP || ''));
         const have = OC.map(oc => `<div>✓ <b>„${esc(oc.name)}“</b> – ${esc(periodTxt(periodById(g, oc.oralP)))}${oc.parentId ? ` · in „${esc(catPath(g, catById(g, oc.parentId)))}“` : ''} · Gewicht ${fmtP(oc.weight)} · Anteil gesamt ${pctTxt(sh[oc.id])} <a href="#" data-ocoff="${oc.id}" class="hint">nicht mehr berücksichtigen</a></div>`).join('');
         const add = [{ id: '', name: 'alle Stunden' }, ...PS].filter(P => !used.has(P.id)).map(P => `<button class="${OC.length ? '' : 'primary '}small" data-ocon="${P.id}">${P.id ? `Ø ${esc(P.name)}` : 'Ø aller Stunden'} übernehmen</button>`).join(' ');
@@ -3111,6 +3144,8 @@ function renderSeat(g) {
     $$('[data-edlesson]').forEach(b => b.onclick = async e => { e.preventDefault(); e.stopPropagation(); const l = O.lessons.find(x => x.id === b.dataset.edlesson); if (!l) return;
       const r = await dialog({ title: 'Stunde bearbeiten', fields: [{ label: 'Datum', type: 'date', value: l.date }, { label: 'Thema (optional)', value: l.topic || '' }], ok: 'Speichern' }); if (!r) return; l.date = r[0] || l.date; l.topic = r[1].trim(); save(); re(); });
     $('#oralPer').onchange = e => { sel.oralPer[g.id] = e.target.value; saveSel(); re(); };
+    $$('[data-oov]').forEach(b => b.onclick = () => { const pid = periodById(g, (sel.oralPer || {})[g.id]) ? sel.oralPer[g.id] : '', sid = b.dataset.oov, st = oralStat(g, sid, pid);
+      gradePick(b, g.defMode || 'MSS', st.man ? st.sym : '', v => { oralSetOver(g, pid, sid, v); renderSide(); re(); }); });
     $('#oralPerEdit').onclick = () => editPeriods(g, () => { renderSide(); re(); });
     $$('[data-ocon]').forEach(b => b.onclick = () => { cats(g); const P = periodById(g, b.dataset.ocon);
       const nm = P ? 'Mündliche Mitarbeit ' + P.name : 'Mündliche Mitarbeit';
@@ -3400,7 +3435,7 @@ function renderOverview(g, root = null) {
   const groupTable = `${hidBar}<div class="card ovcard"><table class="plain"><thead>${head}</thead>
     <tbody>${g.students.map((s, i) => {
       const wm = wFor(i, 'mss'), wn = wFor(i, 'note'), w = useMSS ? wm : wn;
-      return `<tr><td class="l"><a href="#" data-stud="${s.id}" style="color:inherit;text-decoration:none">${esc(s.name)}</a></td>${cols.map(x => x.oral ? (() => { const st = oralStat(g, s.id, x.oral.oralP); return st.mss == null ? '<td class="hint">–</td>' : `<td title="${st.n} Bewertung(en)${st.f ? `, ${st.f}× gefehlt` : ''} · Ø ${fmt(st.mss, 1)} MSS-Punkte"><span class="badge n${NOTE_OF(Math.round(st.mss))}">${st.sym}</span></td>`; })() : x.t ? cell(x.t, comp[x.t.id].rows[i])
+      return `<tr><td class="l"><a href="#" data-stud="${s.id}" style="color:inherit;text-decoration:none">${esc(s.name)}</a></td>${cols.map(x => x.oral ? (() => { const st = oralStat(g, s.id, x.oral.oralP); return st.mss == null ? '<td class="hint">–</td>' : `<td title="${st.man ? `manuell festgelegt (berechnet: ${st.auto || '–'})` : `${st.n} Bewertung(en)${st.f ? `, ${st.f}× gefehlt` : ''} · Ø ${fmt(st.mss, 1)} MSS-Punkte`}"><span class="badge n${NOTE_OF(Math.round(st.mss))}"${st.man ? ' style="box-shadow:0 0 0 2px #e07b1a"' : ''}>${st.sym}</span></td>`; })() : x.t ? cell(x.t, comp[x.t.id].rows[i])
         : `<td class="num" style="background:${tint(x.avg.color, 10)}">${w.per[x.avg.id] == null ? '' : `<b>${fmt(w.per[x.avg.id], fd)}</b>`}</td>`).join('')}
         ${noMSS ? '' : `<td class="num" style="border-left:2px solid var(--line)"><b>${tot(wm) == null ? '' : fmt(tot(wm), 1)}</b></td>`}<td class="num"${noMSS ? ' style="border-left:2px solid var(--line)"' : ''}><b>${tot(wn) == null ? '' : fmt(tot(wn), 2)}</b></td></tr>`;
     }).join('')}</tbody>
@@ -6021,7 +6056,8 @@ function renderHelp() {
       ${fig('seatprint', 'Ausdruck des Sitzplans mit der Bewertung einer Stunde und ihren Kommentaren (A4 quer).', 640)}
       <p><b>In die Gesamtbewertung übernehmen:</b> In der Übersicht steht am unteren Rand – beim Scrollen immer sichtbar – die Leiste zur Gesamtbewertung. Dort legt <b>„Als Kategorie in die Gesamtbewertung übernehmen“</b> die Kategorie <b>„Mündliche Mitarbeit“</b> an (🪑 Sitzplan). Ihr Wert für jede Person ist der Ø aller Bewertungen im Sitzplan in MSS-Punkten (für „Ø Note“ auf die Note gerundet). Sie verhält sich wie jede andere Kategorie: unter „Kategorien &amp; Gewichte“ umbenennen, Farbe wählen, <b>Gewicht</b> festlegen und – über „gehört zu“ oder per Ziehen – als <b>Unterkategorie</b> einordnen (z. B. in „Sonstige Leistungen“). Dort steht unter ihr die Zeile „Bewertungen im Sitzplan“ mit eigenem Gewicht; legt man zusätzlich Leistungsnachweise in diese Kategorie, werden sie damit gemittelt. In der Jahresübersicht erscheint eine Spalte „Sitzplan mündlich“ (mit Notenspiegel beim Überfahren), in der Einzelansicht eine Zeile mit Anzahl, Ø und Fehlzeiten. „nicht mehr berücksichtigen“ entfernt die Kategorie wieder – die Bewertungen im Sitzplan bleiben.</p>
       ${fig('oralov', 'Jahresübersicht mit der Kategorie „Mündliche Mitarbeit“ als Unterkategorie der Hausaufgabenüberprüfungen: Spalte „Sitzplan mündlich“ mit dem Ø der Bewertungen im Sitzplan.', 760)}      <h4>Zeiträume (z. B. Halbjahre)</h4>
-      <p>In der Ansicht <b>Übersicht</b> legt „Zeiträume festlegen …“ beliebig viele Zeiträume mit Bezeichnung, <b>Beginn und Ende</b> an – z. B. Halbjahre, Quartale (beides per Knopf vorschlagbar) oder Unterrichtsreihen; je Zeitraum steht die Zahl der Stunden darin. Oben wählt „Zeitraum“, welche Stunden Tabelle und Ø zeigen. Unten lässt sich der Ø <b>je Zeitraum</b> als eigene Kategorie in die Gesamtbewertung übernehmen (z. B. „Mündliche Mitarbeit 1. Halbjahr“ und „… 2. Halbjahr“); unter Jahresübersicht › Kategorien &amp; Gewichte kann jede Sitzplan-Kategorie einem Zeitraum oder allen Stunden zugeordnet und in eine passende Kategorie (z. B. „1. Halbjahr“) gezogen werden.</p>`],
+      <p>In der Ansicht <b>Übersicht</b> legt „Zeiträume festlegen …“ beliebig viele Zeiträume mit Bezeichnung, <b>Beginn und Ende</b> an – z. B. Halbjahre, Quartale (beides per Knopf vorschlagbar) oder Unterrichtsreihen; je Zeitraum steht die Zahl der Stunden darin. Oben wählt „Zeitraum“, welche Stunden Tabelle und Ø zeigen. Unten lässt sich der Ø <b>je Zeitraum</b> als eigene Kategorie in die Gesamtbewertung übernehmen (z. B. „Mündliche Mitarbeit 1. Halbjahr“ und „… 2. Halbjahr“); unter Jahresübersicht › Kategorien &amp; Gewichte kann jede Sitzplan-Kategorie einem Zeitraum oder allen Stunden zugeordnet und in eine passende Kategorie (z. B. „1. Halbjahr“) gezogen werden.</p>
+      <p><b>Note manuell festlegen:</b> In der Übersicht den Ø einer Person antippen – es erscheint die Auswahl aller Noten bzw. Punkte des Notensystems. Die gewählte Note gilt für den oben gewählten Zeitraum (bzw. alle Stunden), ist orange markiert und zählt so auch in der Jahresübersicht und Gesamtbewertung; der berechnete Wert steht im Hinweis. „↺ berechnete Note verwenden“ nimmt die Änderung zurück.</p>`],
     ['dnd', 'Verschieben per Drag & Drop', `
       <div class="hcols">${fig('side', 'Seitenleiste: Kategorien mit farbigem Dreieck (ein-/ausklappen), Leistungsnachweise mit Punkt.', 220)}<div>
       <ul><li><b>Lerngruppen</b>: Kopf auf eine andere Lerngruppe ziehen (obere Hälfte = davor, untere = dahinter).</li>
@@ -6049,6 +6085,7 @@ function renderHelp() {
       <ul><li><b>iPad als Web-App</b> vom Home-Bildschirm: Speichern über das Teilen-Menü („In Dateien sichern“), Öffnen aus der Dateien-App, dauerhafter Speicher.</li>
       <li><b>Erinnerung</b> an die Sicherung; <b>Warnung beim Öffnen</b>, wenn Gerät und Datei unterschiedlich aktuell sind; Hinweis nach längerer Pause.</li>
       <li><b>Zeiträume für die mündliche Bewertung</b> (Sitzplan › Übersicht › „Zeiträume festlegen …“, z. B. Halbjahre): Ø je Zeitraum anzeigen und getrennt als Kategorie in die Gesamtbewertung übernehmen; unter Kategorien &amp; Gewichte je Sitzplan-Kategorie wählbar.</li>
+      <li><b>Mündliche Note je Zeitraum manuell festlegen:</b> Sitzplan › Übersicht, Zeitraum wählen, Ø antippen und Note wählen (orange markiert, zählt so auch in der Gesamtbewertung); „↺ berechnete Note verwenden“ nimmt sie zurück.</li>
       <li><b>Seitenleiste</b> mit den Lerngruppen: eingeklappt, ☰ oben links klappt sie aus; mit „Leiste immer anzeigen“ bleibt sie dauerhaft sichtbar und der Inhalt rückt nach rechts.</li>
       <li><b>App-Sperre</b> mit Passwort und – je nach Gerät – Face ID / Touch ID (iPad, iPhone, Mac), Windows Hello oder Fingerabdruck (Android); Schloss in der Titelleiste sperrt sofort.</li>
       <li><b>Verschlüsselte Sicherung</b> mit Sicherungspasswort (mindestens 6 Zeichen, Buchstaben und Ziffern).</li>
@@ -6231,7 +6268,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '13.12.2026 · Eingabe iPad 2';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '15.12.2026 · Mündlich manuell';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
