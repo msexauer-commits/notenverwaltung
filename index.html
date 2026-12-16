@@ -309,6 +309,23 @@ table.grid .cmb:hover:not(.has){background:#e3f0ec}
 #pmpal{position:fixed;z-index:55;display:none;gap:3px;padding:4px;background:#fff;border:1px solid var(--line);border-radius:9px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 #pmpal button{min-width:34px;padding:4px 6px;font-weight:700;font-size:14px;border-radius:6px}
 #pmpal button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.verbar{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-weight:400}
+.verbtn{font-weight:500;margin-left:8px}
+.verbar .verbtn{margin-left:0}
+#verFil{font-size:12.5px;padding:1px 4px;height:24px;width:auto;max-width:110px}
+.vcmpl{font-size:12.5px;display:inline-flex;align-items:center;gap:3px;cursor:pointer}
+button.vbad{min-width:22px;height:20px;padding:0 5px;margin:0 6px 0 0;font-size:12px;font-weight:800;border-radius:5px;background:#e6efe9;border:1px solid #9cc3b1;color:#1f6f5c;line-height:18px}
+button.vbad.none{background:#fff;color:#b8c0bb;border-style:dashed;font-weight:400}
+td.name .nm[data-vername]{cursor:pointer}
+#vtip{position:fixed;z-index:60;display:none;max-width:calc(100vw - 16px);overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:10px 12px;font-size:13px}
+#vtip .vt-h{font-weight:700;margin-bottom:6px}
+#vtip table.vtab{border-collapse:collapse}
+#vtip .vtab th,#vtip .vtab td{white-space:nowrap;padding:3px 7px;border-bottom:1px solid #eef1ef;text-align:right;font-variant-numeric:tabular-nums}
+#vtip .vtab th.l{text-align:left}
+#vtip .vtab thead th{font-size:12px;color:#56605b}
+#vtip .vtab td.vb{background:#e2f2e7;font-weight:700}
+#vtip .vtab tr.vall td,#vtip .vtab tr.vall th{border-top:2px solid #d5dbd7;background:#f7f8f6}
+@media print{#vtip{display:none !important}}
 #gradePick{position:fixed;z-index:56;display:none;flex-wrap:wrap;gap:4px;padding:6px;max-width:330px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.2)}
 #gradePick button{min-width:40px;min-height:34px;padding:3px 6px;font-weight:700;font-size:15px;border-radius:7px}
 #gradePick button.on{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -3723,7 +3740,7 @@ function buildGrid(t, g) {
       ${cols.map(c => c.k == null ? `<th class="tg${gcl(c.i)}"><input class="tgrp" data-ti="${c.i}" value="${esc(t.tasks[c.i].group || '')}" placeholder="–" title="Gruppe: gleiche Bezeichnung bei aufeinanderfolgenden Teilaufgaben fasst sie zusammen (z. B. 1 für 1a–1d)"></th>`
         : `<th class="gsh" rowspan="2" data-ovsp="xg:${c.k}">Σ ${esc(groups[c.k].label)}</th>`).join('')}
       <th class="sep" rowspan="${HR}" data-ovsp="xr:ov">Übersicht</th><th rowspan="${HR}" data-ovsp="xr:dp">∆P</th><th rowspan="${HR}" data-ovsp="xr:sum">Punkte</th><th rowspan="${HR}" data-ovsp="xr:pct">Prozent</th><th rowspan="${HR}" data-ovsp="xr:mss">MSS</th><th rowspan="${HR}" data-ovsp="xr:text">Note (Text)</th><th rowspan="${HR}" data-ovsp="xr:note">Note</th><th rowspan="${HR}" data-ovsp="xr:${t.mode === 'PM' ? 'pm' : 'tend'}">${t.mode === 'PM' ? 'Skala' : 'Tendenz'}</th><th rowspan="${HR}" class="sep" data-ovsp="xr:og">Gesamt</th></tr>
-    <tr><th class="stick" style="text-align:left;padding:0 10px">Aufgabe</th>
+    <tr><th class="stick vhead" style="text-align:left;padding:0 10px" ${(t.versions || []).length ? 'data-vcmp="1"' : ''}>Aufgabe ${verBar(t)}</th>
       ${cols.map(c => c.k == null ? `<th class="task${gcl(c.i)}" data-ovsp="xp:${c.i}"><input class="tname" data-ti="${c.i}" value="${esc(t.tasks[c.i].name)}" title="Bezeichnung der Aufgabe"><button class="tdel" data-tdel="${c.i}" title="Aufgabe entfernen">✕</button></th>` : '').join('')}</tr>
     <tr><th class="stick" style="text-align:left;padding:0 10px 0 36px"><input type="checkbox" id="prAll" title="alle für den Ausdruck markieren / demarkieren" style="margin:0 8px 0 0;vertical-align:middle">max. Punkte <span class="hint" id="totalLbl"></span><span class="redf" title="Abzug von der erreichbaren Höchstpunktzahl: Verteilt werden können weiterhin alle Punkte, für die Notenzuordnung gilt aber Σ minus Abzug als Höchstpunktzahl (z. B. 40 − 2 = 38).">− <input id="maxRed" value="${t.maxRed ? fmtP(t.maxRed) : ''}" placeholder="0"></span><span class="hint" id="totalEff"></span></th>
       ${cols.map(c => c.k == null ? `<th class="${gcl(c.i).trim()}" data-ovsp="xp:${c.i}"><input class="tmax" data-ti="${c.i}" value="${fmtP(t.tasks[c.i].max)}" title="Höchstpunktzahl"></th>` : `<th class="gsh num" data-gmax="${c.k}" data-ovsp="xg:${c.k}">${fmtP(gmax(c.k))}</th>`).join('')}</tr>
@@ -3731,7 +3748,7 @@ function buildGrid(t, g) {
       ${cols.map(c => c.k == null ? `<th class="${gcl(c.i).trim()}"><button class="ttg${t.tasks[c.i].type === 'S' ? ' s' : ''}" data-ttyp="${c.i}" title="${t.tasks[c.i].type === 'S' ? 'Skala ++ / + / o / − / −− – Klick: Punkte' : 'Punkte – Klick: Skala ++ … −−'}">${t.tasks[c.i].type === 'S' ? '++ … −−' : 'Punkte'}</button></th>` : '<th class="gsh"></th>').join('')}</tr>` : ''}
   </thead>
   <tbody>${g.students.map((s, r) => `<tr data-r="${r}">
-      <td class="name stick" title="${esc(s.name)}"><span class="nr">${r + 1}</span><input type="checkbox" data-pr="${s.id}" ${t.noPrint[s.id] ? '' : 'checked'} title="im Ausdruck ausgeben"><span class="nm">${esc(s.name)}</span>${gcBtn(t, s, r)}${nsBtn(t, s, r)}<span class="gr" data-gr="${r}"></span></td>
+      <td class="name stick" title="${esc(s.name)}"><span class="nr">${r + 1}</span><input type="checkbox" data-pr="${s.id}" ${t.noPrint[s.id] ? '' : 'checked'} title="im Ausdruck ausgeben">${(t.versions || []).length ? `<button class="vbad${(t.ver || {})[s.id] ? '' : ' none'}" data-ver="${s.id}" tabindex="-1" title="Version – Klick (auch auf den Namen) wechselt: ${esc(t.versions.join(' → '))} → keine">${esc((t.ver || {})[s.id] || '–')}</button>` : ''}<span class="nm"${(t.versions || []).length ? ` data-vername="${s.id}"` : ''}>${esc(s.name)}</span>${gcBtn(t, s, r)}${nsBtn(t, s, r)}<span class="gr" data-gr="${r}"></span></td>
       ${cols.map(col => { if (col.k != null) return `<td class="gsum num" data-gs="${col.k}"></td>`; const a = t.tasks[col.i], c = col.i; return `<td class="scc"><button class="cmb" tabindex="-1" data-cr="${r}" data-cc="${c}" title="Kommentar (Strg+K)"></button><input class="sc${isSkala(t, a) ? ' pm' : ''}" data-r="${r}" data-c="${c}" value="${esc(isSkala(t, a) ? (normPM((t.scores[s.id] || {})[a.id]) || ((t.scores[s.id] || {})[a.id] ?? '')) : ((t.scores[s.id] || {})[a.id] ?? ''))}" ${isSkala(t, a) ? 'readonly' : 'inputmode="decimal"'} autocomplete="off"><button class="nbx" tabindex="-1" data-nbr="${r}" data-nbc="${c}" title="nicht bearbeitet (nb) eintragen">×</button></td>`; }).join('')}
       <td class="sep"><div class="spark" data-spark="${r}"></div></td><td class="res num" data-k="dp"></td><td class="res num" data-k="sum"></td><td class="res num" data-k="pct"></td><td class="res num" data-k="mss"></td><td class="res" data-k="text" style="text-align:left"></td><td class="res num" data-k="note"></td><td class="res" data-k="tend"></td>${ogCell(r)}
     </tr>`).join('')}</tbody>
@@ -3741,6 +3758,7 @@ function buildGrid(t, g) {
   </tfoot>`;
   if (!g.students.length) grid.querySelector('tbody').innerHTML = `<tr><td colspan="${cols.length + 9}" style="padding:20px" class="hint">Noch keine Schüler:innen – links unter „Schüler:innen“ eintragen.</td></tr>`;
   $('#autoGrp').onclick = () => { autoGroups(t); save(); buildGrid(t, g); };
+  verBind(t, g);
   $('#gsumTog').onchange = e => { sel.hideGsum = !e.target.checked; saveSel(); buildGrid(t, g); };
   refreshGrid(t, g);
 }
@@ -3878,6 +3896,7 @@ function miniSpiegel(t, C, med = false) {   // med: Median als senkrechte gestri
 const gradeTxt = (t, r) => t.mode === 'MSS' ? String(r.mss).padStart(2, '0') : t.mode === 'SIT' ? r.tend.trim() : t.mode === 'PM' ? PM_OF(r.mss) : String(r.note);
 function refreshGrid(t, g) {
   const C = compute(t, g); const grid = $('#grid'); if (!grid) return;
+  verFilterApply(t, g, grid);
   refreshOG(t, C, grid);
   $('#totalLbl').textContent = `(Σ ${fmtP(C.total)}`; $('#totalEff').textContent = C.red ? `= ${fmtP(C.gtotal)})` : ')'; $('#totalEff').title = C.red ? `${fmtP(C.gtotal)} Punkte gelten für die Notenzuordnung als erreichbar` : '';
   $('#maxRed').closest('.redf').classList.toggle('on', !!C.red);
@@ -6085,6 +6104,7 @@ function renderHelp() {
       <ul><li><b>iPad als Web-App</b> vom Home-Bildschirm: Speichern über das Teilen-Menü („In Dateien sichern“), Öffnen aus der Dateien-App, dauerhafter Speicher.</li>
       <li><b>Erinnerung</b> an die Sicherung; <b>Warnung beim Öffnen</b>, wenn Gerät und Datei unterschiedlich aktuell sind; Hinweis nach längerer Pause.</li>
       <li><b>Zeiträume für die mündliche Bewertung</b> (Sitzplan › Übersicht › „Zeiträume festlegen …“, z. B. Halbjahre): Ø je Zeitraum anzeigen und getrennt als Kategorie in die Gesamtbewertung übernehmen; unter Kategorien &amp; Gewichte je Sitzplan-Kategorie wählbar.</li>
+      <li><b>Versionen A, B, C …</b> eines Leistungsnachweises: in der Zeile „Aufgabe“ „Versionen …“ festlegen; Klick auf einen Namen ordnet die Version zu (A → B → … → keine); Filter „nur A“ usw.; mit „Vergleich“ zeigt das Überfahren dieser Zelle (iPad: antippen) Ø je Aufgabe, Ø Punkte, Ø % und Ø Note je Version.</li>
       <li><b>Mündliche Note je Zeitraum manuell festlegen:</b> Sitzplan › Übersicht, Zeitraum wählen, Ø antippen und Note wählen (orange markiert, zählt so auch in der Gesamtbewertung); „↺ berechnete Note verwenden“ nimmt sie zurück.</li>
       <li><b>Seitenleiste</b> mit den Lerngruppen: eingeklappt, ☰ oben links klappt sie aus; mit „Leiste immer anzeigen“ bleibt sie dauerhaft sichtbar und der Inhalt rückt nach rechts.</li>
       <li><b>App-Sperre</b> mit Passwort und – je nach Gerät – Face ID / Touch ID (iPad, iPhone, Mac), Windows Hello oder Fingerabdruck (Android); Schloss in der Titelleiste sperrt sofort.</li>
@@ -6268,7 +6288,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '15.12.2026 · Mündlich manuell';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '16.12.2026 · Versionen';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
@@ -6475,6 +6495,84 @@ document.addEventListener('touchstart', e => {
 document.addEventListener('touchmove', e => { if (TAP && e.touches[0] && Math.hypot(e.touches[0].clientX - TAP.x, e.touches[0].clientY - TAP.y) > 8) TAP = null; }, { passive: true, capture: true });
 document.addEventListener('touchend', () => { const T = TAP; TAP = null; if (!T || SL || Date.now() - T.t0 > 450 || T.inp.disabled) return;
   if (document.activeElement !== T.inp) T.inp.focus(); }, { passive: true, capture: true });
+
+/* ============================================================
+   Versionen eines Leistungsnachweises (A, B, C …): Zuordnung per Klick auf den Namen, Filter, Vergleich
+   Alle Versionen haben dieselbe Punkteverteilung. t.versions = ['A','B'], t.ver = { sid: 'A' }
+   ============================================================ */
+function verBar(t) {
+  const V = t.versions || [];
+  if (!V.length) return `<button class="small verbtn" id="verSet" title="Mehrere Versionen dieser Arbeit (A, B, C …) – Zuordnung per Klick auf den Namen">Versionen …</button>`;
+  sel.verFil ||= {}; const f = sel.verFil[t.id] || '';
+  return `<span class="verbar"><button class="small verbtn" id="verSet" title="Versionen ändern">Versionen ${esc(V.join('/'))}</button>
+    <select id="verFil" title="Nur die Schüler:innen einer Version anzeigen"><option value="">alle</option>${V.map(v => `<option value="${esc(v)}" ${f === v ? 'selected' : ''}>nur ${esc(v)}</option>`).join('')}<option value="__none" ${f === '__none' ? 'selected' : ''}>ohne Version</option></select>
+    <label class="vcmpl" title="Vergleich der Versionen anzeigen, wenn die Maus über dieser Zelle steht (iPad: Zelle antippen)"><input type="checkbox" id="verCmp" ${t.verCmp ? 'checked' : ''}> Vergleich</label></span>`;
+}
+function verFilterApply(t, g, grid) {
+  const V = t.versions || [], f = V.length ? ((sel.verFil || {})[t.id] || '') : '';
+  g.students.forEach((s, r) => { const tr = grid.querySelector(`tbody tr[data-r="${r}"]`); if (!tr) return;
+    const v = (t.ver || {})[s.id] || '';
+    tr.style.display = !f ? '' : f === '__none' ? (v ? 'none' : '') : (v === f ? '' : 'none'); });
+}
+function verBind(t, g) {
+  const grid = $('#grid'); if (!grid) return;
+  const vs = $('#verSet'); if (vs) vs.onclick = async e => { e.stopPropagation();
+    const r = await dialog({ title: 'Versionen dieser Arbeit', text: 'Bezeichnungen der Versionen, durch Komma getrennt (z. B. <b>A, B</b> oder <b>A, B, C, D</b>). Alle Versionen haben dieselbe Punkteverteilung. Die Zuordnung geschieht danach per Klick auf den Namen. Leer lassen = keine Versionen.',
+      fields: [{ label: 'Versionen', value: (t.versions || []).join(', ') || 'A, B' }], ok: 'Übernehmen' });
+    if (r == null) return;
+    const V = [...new Set(String(r[0]).split(/[,;\s]+/).map(x => x.trim()).filter(Boolean))].slice(0, 12);
+    const lost = Object.entries(t.ver || {}).filter(([, v]) => !V.includes(v)).length;
+    if (lost && !await confirmDlg('Versionen ändern', `${lost} Zuordnung(en) gehören zu einer Version, die es dann nicht mehr gibt, und werden entfernt.`, 'Ändern')) return;
+    t.versions = V; t.ver = Object.fromEntries(Object.entries(t.ver || {}).filter(([, v]) => V.includes(v)));
+    if (!V.length) { delete t.versions; delete t.ver; delete t.verCmp; }
+    save(); buildGrid(t, g); };
+  const vf = $('#verFil'); if (vf) { vf.onclick = e => e.stopPropagation(); vf.onchange = () => { sel.verFil ||= {}; sel.verFil[t.id] = vf.value; saveSel(); refreshGrid(t, g); }; }
+  const vc = $('#verCmp'); if (vc) { vc.onclick = e => e.stopPropagation(); vc.onchange = () => { t.verCmp = vc.checked; save(); if (!vc.checked) verTipHide(); }; }
+  grid.querySelector('tbody').addEventListener('click', e => {
+    const b = e.target.closest('[data-ver], [data-vername]'); if (!b || !(t.versions || []).length) return;
+    const sid = b.dataset.ver || b.dataset.vername, V = t.versions, cur = (t.ver ||= {})[sid] || '';
+    const nx = cur ? V[V.indexOf(cur) + 1] || '' : V[0];
+    if (nx) t.ver[sid] = nx; else delete t.ver[sid];
+    save(); const btn = grid.querySelector(`[data-ver="${sid}"]`); if (btn) { btn.textContent = nx || '–'; btn.classList.toggle('none', !nx); }
+    refreshGrid(t, g);
+  });
+}
+/* Vergleich der Versionen: Anzahl, Ø je Aufgabe, Ø Punkte, Ø Prozent, Ø Note */
+function verCompareHtml(t, g) {
+  const C = compute(t, g), V = t.versions || [];
+  const groups = [...V.map(v => ({ lab: v, rows: C.rows.filter(r => r.present && (t.ver || {})[r.s.id] === v) })),
+    { lab: 'ohne', rows: C.rows.filter(r => r.present && !(t.ver || {})[r.s.id]) }, { lab: 'alle', rows: C.rows.filter(r => r.present), all: true }].filter(x => x.rows.length || x.all || V.includes(x.lab));
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const cmpG = groups.filter(x => !x.all && x.lab !== 'ohne' && x.rows.length);
+  const best = t.tasks.map((a, i) => Math.max(...cmpG.map(x => mean(x.rows.map(r => r.vals[i]).filter(v => v != null && !isNaN(v))) ?? -1)));
+  const row = x => { const n = x.rows.length; const sums = x.rows.map(r => r.sum), pc = x.rows.map(r => r.pct), ms = x.rows.map(r => r.mss);
+    const ta = t.tasks.map((a, i) => mean(x.rows.map(r => r.vals[i]).filter(v => v != null && !isNaN(v))));
+    const am = mean(ms);
+    return `<tr${x.all ? ' class="vall"' : ''}><th class="l">${x.all ? 'alle' : x.lab === 'ohne' ? '<i>ohne</i>' : 'Version ' + esc(x.lab)}</th><td>${n}</td>${ta.map((v, i) => `<td${!x.all && x.lab !== 'ohne' && v != null && v === best[i] && cmpG.length > 1 ? ' class="vb"' : ''}>${v == null ? '–' : fmt(v, 1)}</td>`).join('')}<td><b>${n ? fmt(mean(sums), 1) : '–'}</b></td><td>${n ? fmt(mean(pc) * 100, 0) + ' %' : '–'}</td><td>${am == null ? '–' : esc(gradeOfMss(Math.round(am), t.mode))}${am != null && t.mode === 'MSS' ? ` <span class="hint">(${fmt(am, 1)})</span>` : ''}</td></tr>`; };
+  return `<div class="vt-h">Vergleich der Versionen</div><table class="vtab"><thead><tr><th></th><th>n</th>${t.tasks.map(a => `<th>${esc(a.name)}<div class="hint">${fmtP(a.max)}</div></th>`).join('')}<th>Ø Σ</th><th>Ø %</th><th>Ø Note</th></tr></thead><tbody>${groups.map(row).join('')}</tbody></table>
+    <div class="hint" style="margin-top:4px">Ø Punkte je Aufgabe; grün = höchster Ø unter den Versionen.</div>`;
+}
+function verTip() { let T = $('#vtip'); if (!T) { T = document.createElement('div'); T.id = 'vtip'; document.body.appendChild(T); } return T; }
+function verTipHide() { const T = $('#vtip'); if (T) T.style.display = 'none'; }
+function verTipShow(th) {
+  const [t, g] = findTest(sel.test); if (!t || !t.verCmp || !(t.versions || []).length) return;
+  const T = verTip(); T.innerHTML = verCompareHtml(t, g); T.style.display = 'block';
+  const rc = th.getBoundingClientRect(); let x = rc.left, y = rc.bottom + 6;
+  if (x + T.offsetWidth > innerWidth - 8) x = Math.max(8, innerWidth - T.offsetWidth - 8);
+  if (y + T.offsetHeight > innerHeight - 8) y = Math.max(8, rc.top - T.offsetHeight - 6);
+  T.style.left = x + 'px'; T.style.top = y + 'px';
+}
+document.addEventListener('mouseover', e => {
+  if (e.isTrusted && touchNow()) return;
+  const th = e.target.closest && e.target.closest('#grid th[data-vcmp]');
+  if (th && !e.target.closest('select, button, input, label')) verTipShow(th); else if (!(e.target.closest && e.target.closest('#vtip'))) verTipHide();
+});
+document.addEventListener('click', e => {
+  if (!touchNow() || !e.target.closest) return;
+  const th = e.target.closest('#grid th[data-vcmp]');
+  if (!th || e.target.closest('select, button, input, label')) { if (!e.target.closest('#vtip')) verTipHide(); return; }
+  const T = $('#vtip'); if (T && T.style.display === 'block') verTipHide(); else verTipShow(th);
+}, true);
 /* Sitzplan: angetippten Namen mit Esc wieder lösen */
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && SEAT_PICK) { SEAT_PICK = null; $$('.picked, .pickt').forEach(x => x.classList.remove('picked', 'pickt')); } });
 
