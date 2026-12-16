@@ -312,7 +312,15 @@ table.grid .cmb:hover:not(.has){background:#e3f0ec}
 .verbar{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-weight:400}
 .verbtn{font-weight:500;margin-left:8px}
 .verbar .verbtn{margin-left:0}
-#verFil{font-size:12.5px;padding:1px 4px;height:24px;width:auto;max-width:110px}
+#verPop{position:fixed;z-index:62;display:none;min-width:170px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:8px 10px;font-size:13.5px}
+#verPop .vp-h{font-weight:700;margin-bottom:6px}
+#verPop label{display:flex;align-items:center;gap:7px;padding:4px 2px;cursor:pointer}
+#verPop input{width:17px;height:17px;margin:0}
+#verPop .vp-q{margin-top:6px;font-size:12.5px}
+.verpick{font-weight:500}
+#ovtip .ovt-v{margin-top:8px;padding-top:6px;border-top:1px solid #e6eae7}
+#ovtip .ovt-vh{font-weight:700;font-size:12.5px;margin-bottom:2px}
+#ovtip .ovt-all{border-top:2px solid #cfd6d2}
 .vcmpl{font-size:12.5px;display:inline-flex;align-items:center;gap:3px;cursor:pointer}
 button.vbad{min-width:22px;height:20px;padding:0 5px;margin:0 6px 0 0;font-size:12px;font-weight:800;border-radius:5px;background:#e6efe9;border:1px solid #9cc3b1;color:#1f6f5c;line-height:18px}
 button.vbad.none{background:#fff;color:#b8c0bb;border-style:dashed;font-weight:400}
@@ -3301,8 +3309,8 @@ function ptBins(vals, max, gt) {   // Punktwerte in Klassen: 0,5er-, 1er- oder b
   return cnt.map((c, i) => { const lo = i * st, hi = Math.min(max, lo + st - (st >= 1 ? 1 : .5));
     return [st > 1 && hi > lo ? `${fmtP(lo)}–${fmtP(hi)}` : fmtP(lo), c, NOTE_OF(mssFromPct(max ? Math.min(1, lo / max) : 1, gt))]; });
 }
-function distData(key) {
-  const [t, g] = findTest(sel.test); if (!t) return null;
+function distData(key, gx) {
+  const [t, g0] = findTest(sel.test); if (!t) return null; const g = gx || g0;
   const C = compute(t, g), P = C.part;
   const avg = v => v.length ? fmt(v.reduce((x, y) => x + y, 0) / v.length, 1) : '–';
   const none = { html: '<div class="hint">noch keine Ergebnisse</div>' };
@@ -3344,7 +3352,15 @@ document.addEventListener('focusin', e => { if (e.target.closest && e.target.clo
 function ovTipShow(th) {
   const key = th.dataset.ovsp, d = key[0] === 'x' ? distData(key) : OVSP[key]; if (!d) return;
   let el = $('#ovtip'); if (!el) { el = document.createElement('div'); el.id = 'ovtip'; document.body.appendChild(el); }
-  el.innerHTML = `<div class="ovt-h">${esc(d.title)}</div><div class="ovt-s">${esc(d.sub)}</div>${d.html != null ? d.html : d.C.part.length ? miniSpiegel({ mode: d.mode }, d.C) : '<div class="hint">noch keine Ergebnisse</div>'}`;
+  const body = d => d.html != null ? d.html : d.C.part.length ? miniSpiegel({ mode: d.mode }, d.C) : '<div class="hint">noch keine Ergebnisse</div>';
+  el.innerHTML = `<div class="ovt-h">${esc(d.title)}</div><div class="ovt-s">${esc(d.sub)}</div>${body(d)}`;
+  /* Versionen vergleichen: dieselbe Auswertung je gewählter Version untereinander */
+  const [t, g] = key[0] === 'x' ? findTest(sel.test) : [];
+  if (t && t.verCmp && (t.versions || []).length && th.closest('#grid')) {
+    const parts = verSelected(t).map(v => { const gx = { ...g, students: g.students.filter(s => ((t.ver || {})[s.id] || '__none') === v) }; const dv = distData(key, gx);
+      return dv ? `<div class="ovt-v"><div class="ovt-vh">${v === '__none' ? 'ohne Version' : 'Version ' + esc(v)} <span class="ovt-s">· ${gx.students.length} Pers. · ${esc(dv.sub || '')}</span></div>${body(dv)}</div>` : ''; }).join('');
+    el.innerHTML = `<div class="ovt-h">${esc(d.title)} – Versionen</div>${parts || '<div class="hint">Keine Version gewählt.</div>'}<div class="ovt-v ovt-all"><div class="ovt-vh">alle <span class="ovt-s">· ${esc(d.sub)}</span></div>${body(d)}</div>`;
+  }
   el.style.display = 'block';
   const rc = th.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
   let x = rc.left + rc.width / 2 - w / 2, y = rc.bottom + 6;
@@ -6104,7 +6120,7 @@ function renderHelp() {
       <ul><li><b>iPad als Web-App</b> vom Home-Bildschirm: Speichern über das Teilen-Menü („In Dateien sichern“), Öffnen aus der Dateien-App, dauerhafter Speicher.</li>
       <li><b>Erinnerung</b> an die Sicherung; <b>Warnung beim Öffnen</b>, wenn Gerät und Datei unterschiedlich aktuell sind; Hinweis nach längerer Pause.</li>
       <li><b>Zeiträume für die mündliche Bewertung</b> (Sitzplan › Übersicht › „Zeiträume festlegen …“, z. B. Halbjahre): Ø je Zeitraum anzeigen und getrennt als Kategorie in die Gesamtbewertung übernehmen; unter Kategorien &amp; Gewichte je Sitzplan-Kategorie wählbar.</li>
-      <li><b>Versionen A, B, C …</b> eines Leistungsnachweises: in der Zeile „Aufgabe“ „Versionen …“ festlegen; Klick auf einen Namen ordnet die Version zu (A → B → … → keine); Filter „nur A“ usw.; mit „Vergleich“ zeigt das Überfahren dieser Zelle (iPad: antippen) Ø je Aufgabe, Ø Punkte, Ø % und Ø Note je Version.</li>
+      <li><b>Versionen A, B, C …</b> eines Leistungsnachweises: in der Zeile „Aufgabe“ „Versionen …“ festlegen; Klick auf einen Namen ordnet die Version zu (A → B → … → keine); Auswahlliste mit Häkchen: welche Versionen angezeigt und verglichen werden; mit „Vergleich“ zeigen die Spaltenköpfe beim Überfahren (iPad: antippen) die Verteilung je gewählter Version untereinander, der Titel „Aufgabe“ eine Übersicht mit Ø je Aufgabe, Ø Punkte, Ø % und Ø Note.</li>
       <li><b>Mündliche Note je Zeitraum manuell festlegen:</b> Sitzplan › Übersicht, Zeitraum wählen, Ø antippen und Note wählen (orange markiert, zählt so auch in der Gesamtbewertung); „↺ berechnete Note verwenden“ nimmt sie zurück.</li>
       <li><b>Seitenleiste</b> mit den Lerngruppen: eingeklappt, ☰ oben links klappt sie aus; mit „Leiste immer anzeigen“ bleibt sie dauerhaft sichtbar und der Inhalt rückt nach rechts.</li>
       <li><b>App-Sperre</b> mit Passwort und – je nach Gerät – Face ID / Touch ID (iPad, iPhone, Mac), Windows Hello oder Fingerabdruck (Android); Schloss in der Titelleiste sperrt sofort.</li>
@@ -6503,16 +6519,31 @@ document.addEventListener('touchend', () => { const T = TAP; TAP = null; if (!T 
 function verBar(t) {
   const V = t.versions || [];
   if (!V.length) return `<button class="small verbtn" id="verSet" title="Mehrere Versionen dieser Arbeit (A, B, C …) – Zuordnung per Klick auf den Namen">Versionen …</button>`;
-  sel.verFil ||= {}; const f = sel.verFil[t.id] || '';
   return `<span class="verbar"><button class="small verbtn" id="verSet" title="Versionen ändern">Versionen ${esc(V.join('/'))}</button>
-    <select id="verFil" title="Nur die Schüler:innen einer Version anzeigen"><option value="">alle</option>${V.map(v => `<option value="${esc(v)}" ${f === v ? 'selected' : ''}>nur ${esc(v)}</option>`).join('')}<option value="__none" ${f === '__none' ? 'selected' : ''}>ohne Version</option></select>
-    <label class="vcmpl" title="Vergleich der Versionen anzeigen, wenn die Maus über dieser Zelle steht (iPad: Zelle antippen)"><input type="checkbox" id="verCmp" ${t.verCmp ? 'checked' : ''}> Vergleich</label></span>`;
+    <button class="small verpick" id="verPick" title="Welche Versionen angezeigt und verglichen werden">${esc(verSelLabel(t))} ▾</button>
+    <label class="vcmpl" title="Vergleich der gewählten Versionen beim Überfahren der Spaltenköpfe (iPad: antippen)"><input type="checkbox" id="verCmp" ${t.verCmp ? 'checked' : ''}> Vergleich</label></span>`;
 }
+/* gewählte Versionen (Mehrfachauswahl); '__none' = ohne Version; nichts gespeichert = alle */
+function verSelected(t) { const V = t.versions || [], all = [...V, '__none']; const x = ((sel.verSel || {})[t.id]); return Array.isArray(x) ? x.filter(v => all.includes(v)) : all; }
+function verSelLabel(t) { const V = t.versions || [], S = verSelected(t), all = [...V, '__none'];
+  if (S.length === all.length) return 'alle'; if (!S.length) return 'keine';
+  return S.map(v => v === '__none' ? 'ohne' : v).join(', '); }
 function verFilterApply(t, g, grid) {
-  const V = t.versions || [], f = V.length ? ((sel.verFil || {})[t.id] || '') : '';
+  const V = t.versions || [], S = new Set(verSelected(t)), all = !V.length || S.size === V.length + 1;
   g.students.forEach((s, r) => { const tr = grid.querySelector(`tbody tr[data-r="${r}"]`); if (!tr) return;
-    const v = (t.ver || {})[s.id] || '';
-    tr.style.display = !f ? '' : f === '__none' ? (v ? 'none' : '') : (v === f ? '' : 'none'); });
+    const v = (t.ver || {})[s.id] || '__none'; tr.style.display = all || S.has(v) ? '' : 'none'; });
+}
+function verPop(t, g, btn) {
+  let P = $('#verPop'); if (!P) { P = document.createElement('div'); P.id = 'verPop'; document.body.appendChild(P);
+    document.addEventListener('click', e => { if (P.style.display === 'block' && !P.contains(e.target) && !e.target.closest('#verPick')) P.style.display = 'none'; }, true); }
+  const V = t.versions || [], S = new Set(verSelected(t));
+  P.innerHTML = `<div class="vp-h">Anzeigen und vergleichen</div>${[...V, '__none'].map(v => `<label><input type="checkbox" data-vs="${esc(v)}" ${S.has(v) ? 'checked' : ''}> ${v === '__none' ? '<i>ohne Version</i>' : 'Version ' + esc(v)}</label>`).join('')}
+    <div class="vp-q"><a href="#" data-vq="all">alle</a> · <a href="#" data-vq="none">keine</a></div>`;
+  const upd = () => { sel.verSel ||= {}; sel.verSel[t.id] = $$('[data-vs]', P).filter(c => c.checked).map(c => c.dataset.vs); saveSel(); const b = $('#verPick'); if (b) b.textContent = verSelLabel(t) + ' ▾'; refreshGrid(t, g); };
+  P.onchange = upd;
+  P.onclick = e => { const q = e.target.closest('[data-vq]'); if (!q) return; e.preventDefault(); $$('[data-vs]', P).forEach(c => c.checked = q.dataset.vq === 'all'); upd(); };
+  P.style.display = 'block'; const rc = btn.getBoundingClientRect();
+  P.style.left = Math.min(innerWidth - P.offsetWidth - 8, rc.left) + 'px'; P.style.top = (rc.bottom + 4) + 'px';
 }
 function verBind(t, g) {
   const grid = $('#grid'); if (!grid) return;
@@ -6526,7 +6557,7 @@ function verBind(t, g) {
     t.versions = V; t.ver = Object.fromEntries(Object.entries(t.ver || {}).filter(([, v]) => V.includes(v)));
     if (!V.length) { delete t.versions; delete t.ver; delete t.verCmp; }
     save(); buildGrid(t, g); };
-  const vf = $('#verFil'); if (vf) { vf.onclick = e => e.stopPropagation(); vf.onchange = () => { sel.verFil ||= {}; sel.verFil[t.id] = vf.value; saveSel(); refreshGrid(t, g); }; }
+  const vp = $('#verPick'); if (vp) vp.onclick = e => { e.stopPropagation(); const P = $('#verPop'); if (P && P.style.display === 'block') P.style.display = 'none'; else verPop(t, g, vp); };
   const vc = $('#verCmp'); if (vc) { vc.onclick = e => e.stopPropagation(); vc.onchange = () => { t.verCmp = vc.checked; save(); if (!vc.checked) verTipHide(); }; }
   grid.querySelector('tbody').addEventListener('click', e => {
     const b = e.target.closest('[data-ver], [data-vername]'); if (!b || !(t.versions || []).length) return;
@@ -6540,8 +6571,9 @@ function verBind(t, g) {
 /* Vergleich der Versionen: Anzahl, Ø je Aufgabe, Ø Punkte, Ø Prozent, Ø Note */
 function verCompareHtml(t, g) {
   const C = compute(t, g), V = t.versions || [];
-  const groups = [...V.map(v => ({ lab: v, rows: C.rows.filter(r => r.present && (t.ver || {})[r.s.id] === v) })),
-    { lab: 'ohne', rows: C.rows.filter(r => r.present && !(t.ver || {})[r.s.id]) }, { lab: 'alle', rows: C.rows.filter(r => r.present), all: true }].filter(x => x.rows.length || x.all || V.includes(x.lab));
+  const S = verSelected(t);
+  const groups = [...V.filter(v => S.includes(v)).map(v => ({ lab: v, rows: C.rows.filter(r => r.present && (t.ver || {})[r.s.id] === v) })),
+    ...(S.includes('__none') ? [{ lab: 'ohne', rows: C.rows.filter(r => r.present && !(t.ver || {})[r.s.id]) }] : []), { lab: 'alle', rows: C.rows.filter(r => r.present), all: true }];
   const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   const cmpG = groups.filter(x => !x.all && x.lab !== 'ohne' && x.rows.length);
   const best = t.tasks.map((a, i) => Math.max(...cmpG.map(x => mean(x.rows.map(r => r.vals[i]).filter(v => v != null && !isNaN(v))) ?? -1)));
