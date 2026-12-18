@@ -390,7 +390,7 @@ table.cmtl td.cmtx{cursor:pointer;max-width:520px;white-space:pre-wrap}table.cmt
 .gpage table.ptable .badge{font-size:.95em;padding:0 .9mm}
 .gpage table.ptable .hint{font-size:.9em}
 .gpage .ptwrap.bw table.ptable th,.gpage .ptwrap.bw table.ptable td{background:#fff !important;border-top-color:#999 !important}
-.gpage .ptwrap.bw .badge{background:#fff !important;color:#000 !important;border:.2mm solid #888}
+.gpage .ptwrap.bw .badge{background:transparent !important;color:#000 !important;border:0 !important;box-shadow:none !important;border-radius:0 !important;padding:0 !important;min-width:0 !important}
 .svopts{display:flex;flex-direction:column;gap:2px;margin-left:14px;font-size:12.5px}
 tr.svgc td{background:#f7f9f8;color:#2a332f;font-size:.93em;padding-top:3px;white-space:normal}tr.svgc td .svgcl{color:#6b746f;font-weight:600}
 table.svoc{margin-top:6px;width:100%}table.svoc td{padding:3px 8px;vertical-align:top}table.svoc td.nw{white-space:nowrap;width:1%}table.svoc td.l{width:100%}
@@ -2973,6 +2973,73 @@ async function overviewPrintDlg(g, R) {
   printDoc(`${R ? R.name : 'Jahresübersicht'} ${g.name}`, `${g.name}${R ? ' · ' + R.name : ' · Jahresübersicht'}`, `${esc(curYear()?.name || '')}${g.subject ? ' · ' + esc(g.subject) : ''}${hid || cz ? ` · <span class="hint">${[hid ? hid + ' Spalte(n) ausgeblendet' : '', cz ? cz + ' Kategorie(n) zugeklappt' : ''].filter(Boolean).join(', ')}</span>` : ''}`,
     `<div class="ptwrap${r[1] ? '' : ' bw'}">${tb.outerHTML}</div><p class="pnote">Kategorie- und Gesamtdurchschnitte gewichtet aus MSS-Punkten bzw. Noten (1–6).</p>`, r[0], r[2]);
 }
+/* ============================================================
+   Excel-Export (.xlsx, ohne Bibliothek): Tabelle → Zellen mit Zusammenführungen, Zahlen als Zahlen
+   ============================================================ */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC_T[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zipStore(files) {   // files: [{ name, data: string }] → Blob (ZIP ohne Kompression)
+  const enc = new TextEncoder(), parts = [], cent = []; let off = 0;
+  const u16 = v => [v & 255, (v >>> 8) & 255], u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  files.forEach(f => { const nm = enc.encode(f.name), d = enc.encode(f.data), c = crc32(d);
+    const head = [...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(d.length), ...u32(d.length), ...u16(nm.length), ...u16(0)];
+    parts.push(new Uint8Array(head), nm, d);
+    cent.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(d.length), ...u32(d.length), ...u16(nm.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nm);
+    off += head.length + nm.length + d.length; });
+  const csz = cent.reduce((x, a) => x + a.length, 0);
+  return new Blob([...parts, ...cent, new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(csz), ...u32(off), ...u16(0)])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+const xEsc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+const xCol = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+/* rows: [[{ v, s }]] (s: 0 normal, 1 fett, 2 Kopf, 3 Titel, 4 Zahl 1 Nk, 5 Zahl 2 Nk, 6 „00“, 7 fett Zahl 1 Nk) */
+function xlsxBlob(sheetName, rows, merges, widths, freeze) {
+  const sd = rows.map((r, ri) => `<row r="${ri + 1}">${r.map((c, ci) => { if (!c || c.v == null || c.v === '') return c && c.s ? `<c r="${xCol(ci)}${ri + 1}" s="${c.s}"/>` : '';
+    const ref = `${xCol(ci)}${ri + 1}`; return typeof c.v === 'number' ? `<c r="${ref}" s="${c.s || 0}"><v>${c.v}</v></c>` : `<c r="${ref}" s="${c.s || 0}" t="inlineStr"><is><t xml:space="preserve">${xEsc(c.v)}</t></is></c>`; }).join('')}</row>`).join('');
+  const pane = freeze ? `<sheetViews><sheetView workbookViewId="0"><pane xSplit="${freeze.c}" ySplit="${freeze.r}" topLeftCell="${xCol(freeze.c)}${freeze.r + 1}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>` : '';
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${pane}<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${sd}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageSetup orientation="landscape" paperSize="9"/></worksheet>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="0.0"/><numFmt numFmtId="165" formatCode="0.00"/><numFmt numFmtId="166" formatCode="00"/></numFmts>
+<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="13"/><name val="Calibri"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8EEEA"/></patternFill></fill></fills>
+<borders count="2"><border/><border><bottom style="thin"><color rgb="FF999999"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs>
+<cellXfs count="8"><xf/><xf fontId="1" applyFont="1"/><xf fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf fontId="2" applyFont="1"/>
+<xf numFmtId="164" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="165" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="166" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="164" fontId="1" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  return zipStore([
+    { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+    { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xEsc(sheetName.replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 31))}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'xl/worksheets/sheet1.xml', data: sheet }, { name: 'xl/styles.xml', data: styles }]);
+}
+/* HTML-Tabelle (eingeblendete Spalten der Übersicht) → Zeilen; Kopfzeilen mit Zusammenführungen */
+function tableToRows(tb, top) {
+  const host = document.createElement('div'); host.style.cssText = 'position:absolute;left:-9999px;top:0'; host.appendChild(tb); document.body.appendChild(host);
+  const rows = [], merges = [], occ = {}; let hdr = 0;
+  const all = [...tb.rows];
+  all.forEach((tr, ri0) => { const ri = ri0 + top, isH = tr.parentElement.tagName === 'THEAD'; if (isH) hdr = ri + 1; rows[ri] ||= []; let ci = 0;
+    [...tr.cells].forEach(td => { while (occ[ri + ',' + ci]) ci++;
+      const cs = td.colSpan || 1, rs = td.rowSpan || 1, txt = td.innerText.replace(/\s*\n\s*/g, '\n').trim();
+      let v = txt === '–' || txt === '—' ? '' : txt, st = isH ? 2 : ci === 0 || td.tagName === 'TH' ? 1 : 0;
+      if (!isH && ci > 0 && /^-?\d+(,\d+)?$/.test(v)) { const d = (v.split(',')[1] || '').length; st = d === 1 ? 4 : d === 2 ? 5 : /^\d\d$/.test(v) ? 6 : 0; v = Number(v.replace(',', '.')); }
+      if (!isH && ci === 0 && tr.parentElement.tagName === 'TFOOT') st = 1;
+      rows[ri][ci] = { v, s: st };
+      for (let a = 0; a < rs; a++) for (let b = 0; b < cs; b++) { if (a || b) { occ[(ri + a) + ',' + (ci + b)] = 1; (rows[ri + a] ||= [])[ci + b] = { v: '', s: isH ? 2 : 0 }; } }
+      if (cs > 1 || rs > 1) merges.push(`${xCol(ci)}${ri + 1}:${xCol(ci + cs - 1)}${ri + rs}`);
+      ci += cs; }); });
+  host.remove(); return { rows, merges, hdr };
+}
+async function overviewExcel(g, R) {
+  const tb = printTable('#main .ovcard table.plain'); if (!tb) return toast('Keine Tabelle zum Exportieren.');
+  const title = `${g.name} · ${R ? 'Kategorie ' + R.name : 'Jahresübersicht'}`, sub = [curYear()?.name, g.subject, 'Stand ' + fmtDate(todayISO())].filter(Boolean).join(' · ');
+  const { rows, merges, hdr } = tableToRows(tb, 3);
+  rows[0] = [{ v: title, s: 3 }]; rows[1] = [{ v: sub, s: 0 }]; rows[2] = [];
+  for (let i = 0; i < rows.length; i++) rows[i] ||= [];
+  const nc = Math.max(...rows.map(r => r.length));
+  rows.push([], [{ v: 'Kategorie- und Gesamtdurchschnitte gewichtet aus MSS-Punkten bzw. Noten (1–6). Nur die eingeblendeten Spalten.', s: 0 }]);
+  const widths = Array.from({ length: nc }, (_, i) => i === 0 ? 24 : 13);
+  const blob = xlsxBlob(R ? R.name : 'Jahresübersicht', rows, merges, widths, { r: hdr, c: 1 });
+  const fn = `${R ? R.name : 'Jahresuebersicht'}_${g.name}_${todayISO()}`.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, '_') + '.xlsx';
+  downloadBlob(blob, fn); toast(`Excel-Datei „${esc(fn)}“ erstellt – nur die eingeblendeten Spalten.`);
+}
 /* Einzelansicht drucken: diese Person oder alle (jede Person auf eigener Seite) */
 async function studentPrintDlg(g, R, si, svBody, tot, noMSS, SVO) {
   sel.svPrint ||= {}; const P = sel.svPrint[g.id] || {};
@@ -3624,6 +3691,9 @@ function renderOverview(g, root = null) {
       let sp = [...vh.children].find(x => x.style && x.style.flex === '1 1 0%'); if (!sp) { sp = document.createElement('div'); sp.style.flex = '1'; vh.appendChild(sp); }
       sp.after(b);
       b.onclick = () => { sel.seatTab ||= {}; sel.seatTab[g.id] = 'ln'; sel.seatTest ||= {}; sel.seatTest[g.id] = R ? 'cat:' + R.id : 'tot'; go({ group: g.id, test: null, cat: null, view: 'seat' }); }; } }
+  if ($('#ovPrint')) { const xb = document.createElement('button'); xb.id = 'ovXlsx'; xb.title = 'Tabelle als Excel-Datei (.xlsx) speichern – nur eingeblendete Spalten';
+    xb.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 8l8 8M16 8l-8 8"/></svg>Excel';
+    $('#ovPrint').before(xb); xb.onclick = () => overviewExcel(g, R); }
   const reOv = () => { saveSel(); renderOverview(g, root); };
   if ($('#ovPrint')) $('#ovPrint').onclick = () => overviewPrintDlg(g, R);
   if ($('#svPrint')) $('#svPrint').onclick = () => studentPrintDlg(g, R, si, svBody, tot, noMSS, SVO);
@@ -6155,6 +6225,8 @@ function renderHelp() {
       ${fig('ovhide', 'Jahresübersicht mit zugeklappter Kategorie „Hausaufgabenüberprüfungen“ und ausgeblendeter Klausur; darüber die Leiste zum Wiedereinblenden.', 760)}
       <p><b>Notenspiegel beim Überfahren:</b> Fährt die Maus über den Titel einer Spalte, erscheint der Notenspiegel dieser Spalte: bei einem Leistungsnachweis in seinem Notensystem mit Anzahl und Durchschnitt, bei einer Kategorie- oder Gesamtspalte aus den auf ganze MSS-Punkte bzw. Noten gerundeten Durchschnitten. In der Übersicht der Kriterienbewertung gibt es ihn ebenso für jeden Bereich und die Gesamtnote.</p>
       <p><b>Drucken:</b> „🖨 Drucken …“ rechts oben druckt die Jahresübersicht (ebenso die Übersicht einer Kategorie) – <b>nur die eingeblendeten Spalten</b>: Ausgeblendete Spalten und zugeklappte Kategorien bleiben weg, die Kopfzeile nennt, wie viele es sind. Wählbar sind <b>A4 Querformat</b> (bei mehr als 9 Spalten vorgeschlagen) oder Hochformat, farbig oder schwarz-weiß und PDF. Damit der Ausdruck auch bei vielen Leistungsnachweisen übersichtlich bleibt, wird die Schrift an die Spaltenzahl angepasst, Namen stehen in einer Zeile, lange Titel werden umbrochen, die Kopfzeilen wiederholen sich auf jeder Seite und keine Zeile wird über einen Seitenumbruch geteilt. Tipp: Für einen kompakten Ausdruck vorher Kategorien zuklappen – dann erscheint nur ihr Ø.</p>
+      <p><b>Excel-Export:</b> „Excel“ neben „🖨 Drucken …“ speichert die Jahresübersicht bzw. die Übersicht einer Kategorie als <b>Excel-Datei (.xlsx)</b> – ebenfalls nur die eingeblendeten Spalten. Kategorien stehen als zusammengefasste Kopfzellen über ihren Leistungsnachweisen, Noten und Durchschnitte sind echte Zahlen (zum Weiterrechnen), Kopfzeilen und Namensspalte sind fixiert; ganz oben stehen Lerngruppe, Schuljahr, Fach und Datum. Auf dem iPad erscheint das Teilen-Menü („In Dateien sichern“). Öffnen lässt sich die Datei mit Excel, Numbers oder LibreOffice.</p>
+      <p class="hint">⚠ Die Datei enthält Namen und Noten – nur auf sicherem Weg weitergeben bzw. ablegen (z. B. dienstliche Cloud).</p>
       <p><b>Einzelansicht drucken:</b> In der Einzelansicht druckt „🖨 Drucken …“ die gewählte Person – oder <b>alle Personen</b>, jede auf einer eigenen Seite (z. B. für Elterngespräche oder Zeugniskonferenzen): mit allen Kategorien, Leistungsnachweisen, Ergebnissen, Ø der Lerngruppe, mündlicher Bewertung aus dem Sitzplan und dem gewichteten Gesamtergebnis; hoch oder quer, farbig oder schwarz-weiß, auch als PDF.</p>
       ${fig('ovprint', 'Ausdruck der Jahresübersicht im Querformat: 12 Hausaufgabenüberprüfungen, Projekte und Gesamtergebnis auf einer Seite; die ausgeblendete Klausur fehlt.', 760)}
       ${fig('ovhover', 'Jahresübersicht: Kopfzeile bleibt beim Scrollen stehen; beim Überfahren eines Spaltentitels erscheint der Notenspiegel dieser Spalte.', 760)}
@@ -6220,7 +6292,9 @@ function renderHelp() {
     ['versions', 'Versionen', `
       <p>Hier sind die Änderungen der einzelnen Versionen festgehalten, die neueste zuerst. Die eigenen Daten (Datei <span class="mono">Noten_Kürzel.json</span>) funktionieren mit jeder neueren Version weiter.</p>
       <h4>Version vom 18.12.2026</h4>
-      <ul><li><b>Sitzplan › Leistungsnachweis</b>: Endnote eines gewählten Leistungsnachweises an jedem Platz (mit Punkten und Prozent); Platz antippen = Note ändern (orange ✎, gilt überall), ↺ = zurück zur berechneten Note; bei „Nur Note“ die Note direkt festlegen; auch der Ø einer <b>Kategorie</b> oder der Gesamtbewertung lässt sich im Sitzplan anzeigen – „Im Sitzplan“ auch in Jahresübersicht und Kategorie-Übersicht. Schaltfläche <b>„Im Sitzplan“</b> in jedem Leistungsnachweis.</li>
+      <ul><li><b>Excel-Export</b> der Jahresübersicht und der Kategorie-Übersichten (.xlsx, nur eingeblendete Spalten, Zahlen zum Weiterrechnen).</li>
+      <li>Ausdruck schwarz-weiß: Noten ohne Rahmen.</li>
+      <li><b>Sitzplan › Leistungsnachweis</b>: Endnote eines gewählten Leistungsnachweises an jedem Platz (mit Punkten und Prozent); Platz antippen = Note ändern (orange ✎, gilt überall), ↺ = zurück zur berechneten Note; bei „Nur Note“ die Note direkt festlegen; auch der Ø einer <b>Kategorie</b> oder der Gesamtbewertung lässt sich im Sitzplan anzeigen – „Im Sitzplan“ auch in Jahresübersicht und Kategorie-Übersicht. Schaltfläche <b>„Im Sitzplan“</b> in jedem Leistungsnachweis.</li>
       <li><b>Mischgruppen</b>: unter Schüler:innen „Klassen zuordnen“ – Feld Klasse je Person, Sortierung nach Klasse und dann alphabetisch (bleibt auf Wunsch automatisch sortiert); Klasse für neue Namen, nach „;“ oder als Excel-Spalte.</li>
       <li>Namen wie <b>„Schmidt Mia (10a)“</b> werden beim Anlegen der Lerngruppe, beim Hinzufügen und beim Einschalten von „Klassen zuordnen“ automatisch der Klasse 10a zugeordnet.</li>
       <li><b>Versionen</b>: Auswahl mit Häkchen, welche Versionen angezeigt und verglichen werden; der Vergleich zeigt in jedem Spaltenkopf die Verteilung je Version untereinander.</li></ul>
@@ -6416,7 +6490,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '18.12.2026 · Sitzplan-Kategorien 2';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '18.12.2026 · Excel-Export';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
