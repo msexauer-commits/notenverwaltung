@@ -445,6 +445,14 @@ table.svoc{margin-top:6px;width:100%}table.svoc td{padding:3px 8px;vertical-alig
 .seatctl button[data-smove]{cursor:move}
 .seatctl button:hover,.seatq button:hover{background:var(--acc);color:#fff}
 .seat2.rate{cursor:pointer;padding:2px 14px}
+.seat2.lnseat{cursor:pointer;padding:2px 8px}
+.seat2.lnseat:hover{outline:2px solid var(--acc);outline-offset:-2px}
+.seat2.lnseat .seatnm,.seat2.lnseat .seatmkl,.seat2.lnseat .seatprev{pointer-events:none}
+.seat2.lnseat .lnmk{font-size:19px}
+.seat2.lnseat .lnmk.lnadd{font-size:12.5px;font-weight:600;color:#6b7570;border:1px dashed #b9c2bd;border-radius:6px;padding:2px 6px}
+.seat2.lnseat.man{box-shadow:inset 0 0 0 2px #e07b1a}
+.seat2.lnseat .lnman{color:#b45309;font-weight:800;font-size:13px}
+.seat2.lnseat .lninfo{font-size:11.5px;color:#4b5550}
 .seat2.rate.absent{background:repeating-linear-gradient(135deg,#d5d9d6 0 5px,#eceeec 5px 10px) !important;color:#5d6762}
 .seat2.rate.absent .seatmk.f{color:#3f4743;background:rgba(255,255,255,.75);border-radius:4px;padding:0 4px}
 .seat2.rate.d-e,.seat2.rate.d-w{padding:2px 6px}
@@ -2872,14 +2880,14 @@ function oralSetOver(g, pid, sid, v) {
   save();
 }
 /* Auswahlleiste aller Noten bzw. Punkte des Notensystems (für manuelle Noten) */
-function gradePick(anchor, mode, cur, cb) {
+function gradePick(anchor, mode, cur, cb, autoLab) {
   let P = $('#gradePick'); if (!P) { P = document.createElement('div'); P.id = 'gradePick'; document.body.appendChild(P);
     P.addEventListener('mousedown', e => e.preventDefault());
     document.addEventListener('click', e => { if (P.style.display === 'flex' && !P.contains(e.target) && !(P.anchor && P.anchor.contains(e.target))) P.style.display = 'none'; }, true);
     document.addEventListener('scroll', () => { P.style.display = 'none'; }, true); }
   const opts = []; for (let m = 15; m >= 0; m--) { const v = gradeOfMss(m, mode); if (!opts.includes(v)) opts.push(v); }
   P.anchor = anchor;
-  P.innerHTML = opts.map(v => `<button data-v="${esc(v)}" class="${v === cur ? 'on' : ''}">${esc(v)}</button>`).join('') + `<button class="auto" data-v="">↺ berechnete Note verwenden</button>`;
+  P.innerHTML = opts.map(v => `<button data-v="${esc(v)}" class="${v === cur ? 'on' : ''}">${esc(v)}</button>`).join('') + `<button class="auto" data-v="">${autoLab || '↺ berechnete Note verwenden'}</button>`;
   P.onclick = e => { const b = e.target.closest('button'); if (!b) return; P.style.display = 'none'; cb(b.dataset.v); };
   P.style.display = 'flex';
   const rc = anchor.getBoundingClientRect(); let x = rc.left + rc.width / 2 - P.offsetWidth / 2, y = rc.bottom + 4;
@@ -3057,6 +3065,19 @@ function renderSeat(g) {
   const PR = sel.seatPre;
   const byId = Object.fromEntries(g.students.map(s => [s.id, s]));
   const placed = new Set(Object.values(S.at));
+  /* Ansicht „Leistungsnachweis“: Endnote eines Leistungsnachweises am Platz, antippen = ändern (t.og) */
+  const lnTests = [...g.tests].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  sel.seatTest ||= {}; const lnKey = sel.seatTest[g.id] || '';
+  /* Kategorie (Ø aller Leistungsnachweise darin, gewichtet wie in der Jahresübersicht) oder Gesamtbewertung */
+  const LK = tab === 'ln' && lnKey === 'tot' ? { tot: true, name: 'Gesamtbewertung' } : tab === 'ln' && lnKey.startsWith('cat:') ? catById(g, lnKey.slice(4)) || null : null;
+  const LT = tab === 'ln' && !LK ? (lnTests.find(x => x.id === lnKey) || lnTests[0] || null) : null;
+  const LC = LT ? compute(LT, g) : null, lnRow = LC ? Object.fromEntries(LC.rows.map(r => [r.s.id, r])) : {};
+  const lnCat = {};
+  if (LK) { const comp = Object.fromEntries(g.tests.map(t => [t.id, compute(t, g)])), inK = t => LK.tot || catChain(g, catById(g, t.catId)).some(c => c.id === LK.id);
+    g.students.forEach((s, i) => { const w = key => weightedAll(g, t => { const r = comp[t.id].rows[i]; return r.present ? r[key] : null; }, c => oralVal(g, s.id, key, c));
+      const M = w('mss'), N = w('note'), m = LK.tot ? M.total : M.per[LK.id], n = LK.tot ? N.total : N.per[LK.id];
+      const list = g.tests.filter(inK).sort(byDate).map(t => { const r = comp[t.id].rows[i]; return r.present ? `${t.title}: ${gradeTxt(t, r)}${r.ogMan ? ' ✎' : ''}` : null; }).filter(Boolean);
+      lnCat[s.id] = { lab: m != null ? totLabel(g, m, n) : null, list }; }); }
   let tot = {};
   if (tab === 'rate' && show.total) { const comp = Object.fromEntries(g.tests.map(t => [t.id, compute(t, g)]));
     g.students.forEach((s, i) => { const w = key => weightedAll(g, t => { const r = comp[t.id].rows[i]; return r.present ? r[key] : null; }, c => oralVal(g, s.id, key, c)).total;
@@ -3073,6 +3094,18 @@ function renderSeat(g) {
         ${st ? `<span class="seatnm" draggable="true" data-dsid="${st.id}" title="${esc(st.name)}">${seatName(g, st)}</span>` : '<span class="hint">frei</span>'}
         <span class="seatctl"><button data-smove="${s.id}" title="Platz verschieben (ziehen)">✥</button><button data-srot="${s.id}" title="Blickrichtung drehen">⟳</button><button data-sdel="${s.id}" title="Platz entfernen">×</button></span></div>`;
     if (!st) return `<div class="seat2 d-${s.dir} sfree" style="${pos}"></div>`;
+    if (tab === 'ln' && LK) { const x = lnCat[st.id] || {}, L2 = x.lab;
+      return `<div class="seat2 lnseat lncat d-${s.dir}${L2 ? ' has' : ''}" data-lcid="${st.id}" style="${pos};${L2 ? `background:color-mix(in srgb,${BAR[L2.n]} 28%,#fff)` : ''}" title="${esc(st.name)} · Ø ${esc(LK.name)}${x.list && x.list.length ? ' – ' + esc(x.list.join(' · ')) : ' – noch keine Ergebnisse'}">
+      <span class="seatnm">${seatName(g, st)}</span>
+      <span class="seatmkl"><span class="seatmk lnmk">${L2 ? esc(L2.v) : '–'}</span></span>
+      ${x.list && x.list.length ? `<span class="seatprev lninfo">aus ${x.list.length} ${x.list.length === 1 ? 'Note' : 'Noten'}</span>` : ''}</div>`; }
+    if (tab === 'ln') { const r = lnRow[st.id], has = r && r.present && !r.ogBad, gt = has ? gradeTxt(LT, r) : '';
+      const info = has && !isNote(LT) && r.sum != null ? `${fmt(r.sum, 1)} P.${r.pct != null ? ' · ' + Math.round(r.pct * 100) + ' %' : ''}` : '';
+      const tip = `${esc(st.name)} · ${has ? (r.ogMan ? `manuell geändert (automatisch: ${esc(r.ogAuto)})` : isNote(LT) ? 'eingetragene Note' : 'automatisch ermittelt') : r && r.ogBad ? 'ungültige Note' : isNote(LT) ? 'noch keine Note' : 'nicht mitgeschrieben'} – antippen zum Ändern`;
+      return `<div class="seat2 lnseat d-${s.dir}${has ? ' has' : ''}${r && r.ogMan ? ' man' : ''}" data-lsid="${st.id}" style="${pos};${has ? `background:color-mix(in srgb,${BAR[r.note]} ${r.ogMan ? 40 : 28}%,#fff)` : ''}" title="${tip}">
+      <span class="seatnm">${seatName(g, st)}</span>
+      <span class="seatmkl"><span class="seatmk lnmk${!has && isNote(LT) ? ' lnadd' : ''}">${has ? esc(gt) : r && r.ogBad ? '?' : isNote(LT) ? '+ Note' : '–'}</span>${r && r.ogMan ? '<span class="lnman" title="manuell geändert">✎</span>' : ''}</span>
+      ${info ? `<span class="seatprev lninfo">${info}</span>` : ''}</div>`; }
     if (tab === 'chk') { const cs = C ? (C.st || {})[st.id] : '', nt = C ? (C.notes || {})[st.id] || '' : '';
       return `<div class="seat2 rate chk d-${s.dir}${cs ? ' has' : ''}" data-csid="${st.id}" style="${pos};${cs ? `background:${CHKC[cs].bg}` : ''}" title="${esc(st.name)}${cs ? ' · ' + CHKC[cs].t : ''}${nt ? ' · Kommentar: ' + esc(nt) : ''} – links klicken: ✓, rechts: ✗, Mitte: unbestimmt">
       <i class="sz l">✓</i><i class="sz r">✗</i>
@@ -3092,10 +3125,10 @@ function renderSeat(g) {
   };
   const board = `<div class="seatfront">Tafel / Lehrkraft</div>`;
   /* Datum der Stunde (bzw. der Checkliste) immer oben links in der Ecke des Sitzplans */
-  const cornerD = tab === 'rate' ? (L ? [L.date, L.topic] : [todayISO(), 'noch keine Stunde']) : tab === 'chk' && C ? [C.date, C.title] : null;
+  const cornerD = tab === 'rate' ? (L ? [L.date, L.topic] : [todayISO(), 'noch keine Stunde']) : tab === 'chk' && C ? [C.date, C.title] : tab === 'ln' && LT ? [LT.date, LT.title] : tab === 'ln' && LK ? [todayISO(), LK.tot ? 'Gesamtbewertung' : 'Kategorie ' + catPath(g, LK)] : null;
   const corner = cornerD ? `<div class="seatdate" title="${tab === 'chk' ? 'Datum der Checkliste' : 'Datum der Stunde'}"><b>${fmtDate(cornerD[0])}</b>${cornerD[1] ? `<span>${esc(cornerD[1])}</span>` : ''}</div>` : '';
   const canvas = `<div class="seatroom${corner ? ' hasdate' : ''}">${corner}${S.board === 'n' ? board : ''}<div class="seatcanvas${tab === 'edit' ? ' karo' : ''}${tab === 'edit' && sel.seatAdd ? ' adding' : ''}" id="seatCanvas" style="width:${W * KP}px;height:${H * KP}px;background-size:${KP}px ${KP}px;--kz:${(KP / KARO).toFixed(3)}">${S.seats.map(seatHtml).join('')}</div>${S.board !== 'n' ? board : ''}</div>`;
-  const tabs = `<span class="vtabs"><button data-stab="edit" class="${tab === 'edit' ? 'on' : ''}">Sitzplan bearbeiten</button><button data-stab="rate" class="${tab === 'rate' ? 'on' : ''}">Bewerten</button><button data-stab="list" class="${tab === 'list' ? 'on' : ''}">Übersicht</button><button data-stab="cmt" class="${tab === 'cmt' ? 'on' : ''}">Kommentare</button><button data-stab="chk" class="${tab === 'chk' ? 'on' : ''}">Checkliste</button></span>`;
+  const tabs = `<span class="vtabs"><button data-stab="edit" class="${tab === 'edit' ? 'on' : ''}">Sitzplan bearbeiten</button><button data-stab="rate" class="${tab === 'rate' ? 'on' : ''}">Bewerten</button><button data-stab="ln" class="${tab === 'ln' ? 'on' : ''}" title="Endnote eines Leistungsnachweises im Sitzplan anzeigen und ändern">Leistungsnachweis</button><button data-stab="list" class="${tab === 'list' ? 'on' : ''}">Übersicht</button><button data-stab="cmt" class="${tab === 'cmt' ? 'on' : ''}">Kommentare</button><button data-stab="chk" class="${tab === 'chk' ? 'on' : ''}">Checkliste</button></span>`;
   const num = (k, lab, w = 44) => `<div class="field"><label>${lab}</label>${stepper(`<input type="text" data-pre="${k}" value="${PR[k]}" style="width:${w}px">`)}</div>`;
   let body = '';
   if (tab === 'edit') {
@@ -3120,6 +3153,14 @@ function renderSeat(g) {
         <button class="primary" id="oralNew">+ Stunde</button>${L ? `<div class="field"><label>Datum</label><input type="date" id="oralDate" value="${esc(L.date || '')}"></div><div class="field"><label>Thema</label><input type="text" id="oralTopic" value="${esc(L.topic || '')}" placeholder="optional" style="width:170px"></div><button id="oralDel" class="ghost danger" title="Stunde mit allen Bewertungen löschen">✕</button>` : ''}<button id="oralPerEdit2" title="Zeiträume (z. B. Halbjahre) mit Beginn und Ende festlegen">Zeiträume festlegen …</button></div>
       <p class="hint" style="margin:6px 0 0">Auf einen Platz klicken: <b>linker Rand = schlechter</b> (− bis −−), <b>rechter Rand = besser</b> (+ bis ++), <b>Mitte = o</b>. Ecke links oben: Kommentar zur Stunde (grünes Dreieck = vorhanden, wie bei den Aufgaben); rechts oben: <b>f</b> = fehlt (grau schraffiert), <b>×</b> = Bewertung entfernen.${L ? ` · ${n} von ${g.students.length} bewertet${nf ? `, ${nf}× fehlt` : ''}` : ' Die erste Bewertung legt automatisch eine Stunde mit dem heutigen Datum an.'}</p></div>
       <div class="sbr"><button class="seatPrint" style="float:right;margin-left:10px" title="Sitzplan drucken oder als PDF speichern – wahlweise mit Bewertung">🖨 Drucken …</button><div class="field"><label>Anzeigen</label><label class="chk"><input type="checkbox" id="showPrev" ${show.prev ? 'checked' : ''}> bisherige Bewertungen und Ø</label><label class="chk"><input type="checkbox" id="showTot" ${show.total ? 'checked' : ''}> Gesamtnote (Jahresübersicht) <span class="hint">· ${esc((MODE_OPTS.find(o => o.value === (g.defMode || 'MSS')) || MODE_OPTS[0]).label)}</span></label><label class="chk"><input type="checkbox" class="vnFirst" ${S.vnFirst ? 'checked' : ''}> Vorname zuerst</label></div></div></div>
+      ${S.seats.length && Object.keys(S.at).length ? `<div class="seatscroll">${canvas}</div>` : '<div class="card"><p class="hint">Noch kein Sitzplan – unter „Sitzplan bearbeiten“ die Namen auf die Plätze ziehen.</p></div>'}`;
+  } else if (tab === 'ln') {
+    const nP = LC ? LC.rows.filter(r => r.present).length : 0, nM = LC ? LC.rows.filter(r => r.ogMan).length : 0;
+    body = `<div class="card seatbar"><div class="sbl"><div class="row" style="align-items:flex-end">
+        <div class="field"><label>Leistungsnachweis oder Kategorie</label><select id="lnSel">${lnTests.length ? `<optgroup label="Leistungsnachweise">${lnTests.map(x => `<option value="${x.id}" ${LT && x.id === LT.id ? 'selected' : ''}>${fmtDate(x.date)} – ${esc(x.title)}</option>`).join('')}</optgroup>
+          <optgroup label="Kategorien (Ø, gewichtet)">${catTree(g).map(({ c, d }) => `<option value="cat:${c.id}" ${LK && LK.id === c.id ? 'selected' : ''}>${' '.repeat(d)}${esc(c.name)}</option>`).join('')}<option value="tot" ${LK && LK.tot ? 'selected' : ''}>Gesamtbewertung</option></optgroup>` : '<option value="">– noch kein Leistungsnachweis –</option>'}</select></div>
+        ${LT ? `<button id="lnOpen" title="Leistungsnachweis in der Bewertung öffnen">Bewertung öffnen</button>` : LK ? `<button id="lnOv" title="${LK.tot ? 'Jahresübersicht öffnen' : 'Übersicht dieser Kategorie öffnen'}">${LK.tot ? 'Jahresübersicht öffnen' : 'Kategorie öffnen'}</button>` : ''}</div>
+      <p class="hint" style="margin:6px 0 0">${LK ? `Am Platz steht der <b>gewichtete Ø ${LK.tot ? 'der Gesamtbewertung' : 'der Kategorie „' + esc(catPath(g, LK)) + '“'}</b> im Notensystem der Lerngruppe (${esc(gradeWord(g.defMode || 'MSS'))}) – wie in der Jahresübersicht, mit Unterkategorien${LK.tot || LK.oral ? ' und mündlicher Bewertung' : ''}. Platz antippen zeigt die einzelnen Noten; ändern lassen sie sich über die einzelnen Leistungsnachweise.` : LT ? `Am Platz steht die <b>Endnote</b> (${esc(gradeWord(LT.mode))})${isNote(LT) ? '' : ' mit Punkten und Prozent'}. <b>Platz antippen</b>: andere Note wählen – sie ist <b style="color:#b45309">orange markiert ✎</b> und gilt überall (Bewertung, Ausdruck, Gesamtbewertung); „↺“ nimmt die Änderung zurück.${isNote(LT) ? ' <b>Nur Note:</b> Platz antippen und Note wählen – Punkte sind nicht nötig.' : ''} ${nP} von ${g.students.length} ${isNote(LT) ? 'mit Note' : 'mitgeschrieben'}${nM ? `, ${nM} manuell geändert` : ''}.` : 'Diese Lerngruppe hat noch keinen Leistungsnachweis.'}</p></div></div>
       ${S.seats.length && Object.keys(S.at).length ? `<div class="seatscroll">${canvas}</div>` : '<div class="card"><p class="hint">Noch kein Sitzplan – unter „Sitzplan bearbeiten“ die Namen auf die Plätze ziehen.</p></div>'}`;
   } else if (tab === 'chk') {
     const c = C ? chkCount(g, C) : null;
@@ -3169,6 +3210,18 @@ function renderSeat(g) {
   $('#main').innerHTML = `<div class="view-head"><h2>${esc(g.name)}</h2><span class="sub">Sitzplan &amp; mündliche Bewertung</span>${tabs}</div>${body}`;
   const re = () => renderSeat(g);
   $$('[data-stab]').forEach(b => b.onclick = () => { sel.seatTab[g.id] = b.dataset.stab; saveSel(); re(); });
+  if (tab === 'ln') {
+    if ($('#lnSel')) $('#lnSel').onchange = e => { sel.seatTest[g.id] = e.target.value; saveSel(); re(); };
+    if ($('#lnOpen')) $('#lnOpen').onclick = () => go({ group: g.id, test: LT.id, view: 'test' });
+    if ($('#lnOv')) $('#lnOv').onclick = () => LK.tot ? go({ group: g.id, test: null, view: 'overview' }) : go({ group: g.id, test: null, view: 'cat', cat: LK.id });
+    $$('.seat2.lncat').forEach(d => d.onclick = () => { const st = byId[d.dataset.lcid], x = lnCat[st.id] || {};
+      toast(`<b>${esc(st.name)}</b> · Ø ${esc(LK.name)}: <b>${x.lab ? esc(x.lab.v) : '–'}</b>${x.list && x.list.length ? '<br>' + x.list.map(esc).join('<br>') : '<br>noch keine Ergebnisse'}`); });
+    $$('.seat2.lnseat:not(.lncat)').forEach(d => d.onclick = () => { const sid = d.dataset.lsid, r = lnRow[sid]; if (!LT || !r) return;
+      if (!r.present && !isNote(LT)) return toast(`${esc(byId[sid].name)} hat bei „${esc(LT.title)}“ keine Punkte (nicht mitgeschrieben) – eine Endnote lässt sich erst nach dem Eintragen festlegen.`);
+      gradePick(d, LT.mode, r.ogMan || isNote(LT) ? (r.ogRaw || '') : '', v => { LT.og ||= {}; if (v) LT.og[sid] = v; else delete LT.og[sid]; save(); renderSide(); re(); },
+        isNote(LT) ? '× Note entfernen' : null); });
+    return;
+  }
   $$('.vnFirst').forEach(c => c.onchange = () => { S.vnFirst = c.checked; save(); re(); });
   $$('.seatPrint').forEach(b => b.onclick = () => seatPrintDlg(g, L));
   if (tab === 'chk') {
@@ -3565,6 +3618,12 @@ function renderOverview(g, root = null) {
       <span class="vtabs"><button data-ov="group" class="${view === 'group' ? 'on' : ''}">Lerngruppe</button><button data-ov="student" class="${view === 'student' ? 'on' : ''}">Einzelansicht</button><button data-ov="edit" class="${view === 'edit' ? 'on' : ''}">Kategorien &amp; Gewichte</button></span>${view === 'group' && tests.length + cats(g).filter(c => c.oral).length ? '<div style="flex:1"></div><button id="ovPrint" title="Jahresübersicht drucken – nur eingeblendete Spalten">🖨 Drucken …</button>' : view === 'student' && g.students.length && (tests.length || cats(g).some(c => c.oral)) ? '<div style="flex:1"></div><button id="svPrint" title="Einzelansicht drucken – diese Person oder alle">🖨 Drucken …</button>' : ''}</div>
     ${!tests.length && !cats(g).some(c => c.oral) && view !== 'edit' ? '<p class="hint">Noch keine Leistungsnachweise in dieser Lerngruppe.</p>' + editor : view === 'edit' ? editor : view === 'student' ? studentView : groupTable}`;
   stickyHeads();
+  { /* „Im Sitzplan“: Ø dieser Kategorie bzw. die Gesamtbewertung im Sitzplan anzeigen */
+    const vh = $('#main .view-head'); if (vh) { const b = document.createElement('button'); b.id = 'ovSeat'; b.title = R ? `Ø der Kategorie „${R.name}“ im Sitzplan anzeigen` : 'Gesamtbewertung im Sitzplan anzeigen';
+      b.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:-2px;margin-right:5px"><rect x="3" y="4" width="7" height="5" rx="1"/><rect x="14" y="4" width="7" height="5" rx="1"/><rect x="3" y="14" width="7" height="5" rx="1"/><rect x="14" y="14" width="7" height="5" rx="1"/></svg>Im Sitzplan';
+      let sp = [...vh.children].find(x => x.style && x.style.flex === '1 1 0%'); if (!sp) { sp = document.createElement('div'); sp.style.flex = '1'; vh.appendChild(sp); }
+      sp.after(b);
+      b.onclick = () => { sel.seatTab ||= {}; sel.seatTab[g.id] = 'ln'; sel.seatTest ||= {}; sel.seatTest[g.id] = R ? 'cat:' + R.id : 'tot'; go({ group: g.id, test: null, cat: null, view: 'seat' }); }; } }
   const reOv = () => { saveSel(); renderOverview(g, root); };
   if ($('#ovPrint')) $('#ovPrint').onclick = () => overviewPrintDlg(g, R);
   if ($('#svPrint')) $('#svPrint').onclick = () => studentPrintDlg(g, R, si, svBody, tot, noMSS, SVO);
@@ -3625,7 +3684,7 @@ function renderTest(t, g) {
   let tab = sel.tab || 'bew';
   if (!TB.some(x => x[0] === tab)) tab = isKrit(t) ? (tab === 'bew' && !(t.areas || []).length ? 'krit' : 'kbew') : 'bew';
   $('#main').innerHTML = `<div class="view-head"><h2>${esc(t.title)}</h2><span class="sub">${esc(g.name)} · ${fmtDate(t.date)}</span>
-      <div style="flex:1"></div><button id="tCopy" title="In eine andere Lerngruppe oder ein anderes Schuljahr kopieren oder verschieben">Kopieren / Verschieben …</button><button id="tDel" class="danger">Löschen</button></div>
+      <div style="flex:1"></div><button id="tSeat" title="Endnoten dieses Leistungsnachweises im Sitzplan anzeigen und ändern"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:-2px;margin-right:5px"><rect x="3" y="4" width="7" height="5" rx="1"/><rect x="14" y="4" width="7" height="5" rx="1"/><rect x="3" y="14" width="7" height="5" rx="1"/><rect x="14" y="14" width="7" height="5" rx="1"/></svg>Im Sitzplan</button><button id="tCopy" title="In eine andere Lerngruppe oder ein anderes Schuljahr kopieren oder verschieben">Kopieren / Verschieben …</button><button id="tDel" class="danger">Löschen</button></div>
     <div class="tabs">${TB.map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? 'active' : ''}">${l}</button>`).join('')}</div>
     <div id="tabBody"></div>`;
   $$('.tabs button').forEach(b => b.onclick = () => go({ tab: b.dataset.tab }));
@@ -3633,6 +3692,7 @@ function renderTest(t, g) {
     if (!await confirmDlg('Leistungsnachweis löschen', `„${esc(t.title)}“ mit allen Punkten endgültig löschen?`)) return;
     g.tests = g.tests.filter(x => x !== t); save(); go({ test: null, view: 'overview' });
   };
+  $('#tSeat').onclick = () => { sel.seatTab ||= {}; sel.seatTab[g.id] = 'ln'; sel.seatTest ||= {}; sel.seatTest[g.id] = t.id; go({ group: g.id, test: null, view: 'seat' }); };
   $('#tCopy').onclick = async () => {
     /* Kopieren oder Verschieben – auch in eine Lerngruppe eines anderen Schuljahres */
     const opts = [];
@@ -5889,7 +5949,7 @@ function renderHelp() {
       <p>Die Korrekturhilfe verwaltet die Leistungsnachweise all deiner Lerngruppen eines Schuljahres: Punkte je Teilaufgabe erfassen, Noten automatisch berechnen, Notenspiegel und Rückmeldezettel drucken und am Ende des Jahres gewichtet auswerten. Alles läuft in dieser einen HTML-Datei, ohne Installation und ohne Internet.</p>
       <ol><li><b>Schuljahr anlegen</b> (oben „+ Schuljahr“) oder zum Ausprobieren das <b>Beispiel</b> laden.</li>
       <li>Links <b>„+ Lerngruppe“</b>: Bezeichnung, Fach, <b>Notensystem</b>, <b>Klasse bzw. Jahrgangsstufe</b>, ggf. <b>Kurs</b> und die Namen eintragen. Die Namen lassen sich einfach per <b>Kopieren und Einfügen</b> übernehmen – z. B. aus dem <b>Klassenbuch des Schulmanagers</b> (Schülerliste markieren, Strg+C, im Namensfeld Strg+V) oder aus Excel. Je Zeile steht ein Name; <b>Leerzeilen werden ignoriert</b>, Tabulatoren zwischen Nach- und Vorname werden zu Leerzeichen und vorangestellte Nummern („1.“, „2.“ …) entfallen. Auf der Seite <b>Schüler:innen</b> lassen sich so auch später weitere Namen als Liste einfügen. Klasse/Jahrgangsstufe und Kurs stehen auf jedem Rückmeldezettel hinter der Bezeichnung des Leistungsnachweises (z. B. „Klausur 2 – Ableitungen · 12 M1“) und im Formular der Dreierprobe; ohne Angabe wird die Bezeichnung der Lerngruppe verwendet. Das Notensystem (MSS-Punkte, Noten, Noten mit Tendenz, Skala) ist die Vorgabe für alle neuen Leistungsnachweise der Lerngruppe und kann bei jedem einzelnen geändert werden; nachträglich unter „Schüler:innen“ › „Bezeichnung, Fach, Klasse &amp; Notensystem …“.</li>
-      <li><b>Mischgruppen</b> (z. B. Kurse oder Wahlpflichtfächer aus mehreren Klassen): Unter <b>Schüler:innen</b> „Klassen zuordnen“ anhaken – dann hat jede Person ein Feld <b>Klasse</b> (Vorschläge aus den schon vergebenen Klassen). Steht die Klasse beim Anlegen der Lerngruppe oder beim Hinzufügen in Klammern hinter dem Namen – z. B. <b>„Schmidt Mia (10a)“</b> –, hinter „;“ oder als eigene Excel-Spalte, wird sie automatisch zugeordnet (und „Klassen zuordnen“ eingeschaltet); sonst gilt „Klasse für neue Namen“. „Nach Klasse, dann alphabetisch sortieren“ ordnet die Liste – und damit die Bewertungstabelle – nach Klasse (5a vor 10b, ohne Klasse zuletzt) und innerhalb der Klasse nach dem Alphabet und hält sie so sortiert. Die Einstellung gilt je Lerngruppe.</li>
+      <li><b>Mischgruppen</b> aus mehreren Klassen: Namen mit Klasse in Klammern eintragen, z. B. „Schmidt Mia (10a)“ – mehr dazu unter „Lerngruppen, Fach &amp; Schüler:innen“.</li>
       ${fig('newgroup', 'Neue Lerngruppe mit Notensystem als Vorgabe für neue Leistungsnachweise, Klasse bzw. Jahrgangsstufe und Kurs.', 380)}
       <li>In der Lerngruppe <b>„+ Leistungsnachweis“</b>: Titel, Datum, Bewertungsart, Kategorie, Gewicht und <b>Anzahl der Aufgaben</b> mit Höchstpunktzahl (oder Aufgaben eines anderen Leistungsnachweises übernehmen).</li>
       <li>Aufgaben und Höchstpunktzahlen eintragen, dann die Punkte erfassen.</li>
@@ -5926,7 +5986,7 @@ function renderHelp() {
       <li>Notenspiegel und Punkteverteilung: <b>Spaltenkopf antippen</b> (erneut antippen schließt). Kommentare einer Zelle erscheinen beim Antippen der Zelle.</li>
       <li>Sitzplan bearbeiten: <b>Namen antippen, dann den Platz antippen</b> (besetzt = tauschen, Liste „Ohne Platz“ = Platz frei). Plätze am Griff ✥ verschieben.</li>
       <li><b>Punkte eingeben:</b> Feld antippen und Zahl tippen; mit Tastatur ändern <b>+ / −</b> um 0,5 Punkte bzw. eine Stufe. Lange drücken öffnet den Schieberegler; er bleibt offen, bis „✓ fertig“ oder daneben getippt wird – auf der Skala tippen oder ziehen stellt den Wert ein.</li>
-      <li><b>Gesamtnote ändern:</b> Feld in der Spalte „Gesamt“ antippen – es erscheint eine Auswahl der Noten bzw. Punkte; „↺ automatisch ermitteln“ nimmt die Änderung zurück.</li>
+      <li><b>Gesamtnote ändern:</b> Feld in der Spalte „Gesamt“ antippen – es erscheint eine Auswahl der Noten bzw. Punkte; „↺ automatisch ermitteln“ nimmt die Änderung zurück. Ebenso im <b>Sitzplan › Leistungsnachweis</b>: Platz antippen.</li>
       <li><b>Platz im Sitzplan lange drücken</b> (Bewerten): Schieberegler −− … ++ – Finger nach oben = besser, nach unten = schlechter; Loslassen übernimmt. Ebenso in Skala-Feldern und bei Kriterien.</li>
       <li>Bewerten im Sitzplan: linker Rand, Mitte, rechter Rand antippen wie mit der Maus; <b>f</b>, <b>×</b> und das Kommentar-Symbol sind immer sichtbar.</li>
       <li><b>App-Sperre</b> (Schloss oben in der Titelleiste bzw. ⚙ › App-Sperre einrichten; das Schloss sperrt danach sofort): Beim Öffnen und nach einer wählbaren Pause muss die Korrekturhilfe mit <b>Face ID / Touch ID</b> oder dem <b>Passwort</b> entsperrt werden. In der App-Übersicht sind die Daten verborgen. Passwort vergessen: nur Zurücksetzen (alle Daten auf dem Gerät werden gelöscht, danach die gesicherte Datei öffnen).</li>
@@ -5950,6 +6010,7 @@ function renderHelp() {
       <ul><li>Das <b>Fach</b> bestimmt, welche Kommentar-Bausteine angeboten werden. In <b>Englisch, Französisch, Spanisch und Italienisch</b> sind alle Bausteine in der Zielsprache, in Latein auf Deutsch.</li>
       <li><b>Vorname (Anrede):</b> Kommentare beginnen mit dem Vornamen. Die Spalte „Vorname (Anrede)“ zeigt grau, welcher Vorname automatisch aus dem Namen erkannt wurde. Passt er nicht (Rufname, Doppelname), den richtigen einfach hineinschreiben. Darüber: „Namen sind eingetragen als Nachname Vorname / Vorname Nachname“ – stellt die automatische Erkennung für alle um. Der Haken „Kommentare mit dem Vornamen beginnen“ schaltet die Anrede für die Lerngruppe ab.</li>
       <li>Wer bei einem Leistungsnachweis keine Punkte hat, gilt als „nicht mitgeschrieben“ und zählt nicht in Durchschnitt und Notenspiegel.</li>
+      <li><b>Mischgruppen – Klassen zuordnen:</b> Für Kurse oder Wahlpflichtfächer aus mehreren Klassen: Unter <b>Schüler:innen</b> „Klassen zuordnen“ anhaken – dann hat jede Person ein Feld <b>Klasse</b> (Vorschläge aus den schon vergebenen Klassen). Steht die Klasse beim Anlegen der Lerngruppe oder beim Hinzufügen in Klammern hinter dem Namen – z. B. <b>„Schmidt Mia (10a)“</b> –, hinter „;“ oder als eigene Excel-Spalte, wird sie automatisch zugeordnet (und „Klassen zuordnen“ eingeschaltet); sonst gilt „Klasse für neue Namen“. „Nach Klasse, dann alphabetisch sortieren“ ordnet die Liste – und damit die Bewertungstabelle – nach Klasse (5a vor 10b, ohne Klasse zuletzt) und innerhalb der Klasse nach dem Alphabet und hält sie so sortiert. Die Einstellung gilt je Lerngruppe. Beim Ankreuzen von „Klassen zuordnen“ werden auch <b>bereits vorhandene</b> Namen wie „Schmidt Mia (10a)“ aufgeteilt: Die Klasse kommt in das Feld Klasse, der Name bleibt ohne Klammer (eine schon eingetragene Klasse wird nicht überschrieben). Klammern, die keine Klasse sind (z. B. „geb. Kraus“), bleiben im Namen.</li>
       <li>Ein neues Schuljahr kann die Lerngruppen samt Namen und Kategorien übernehmen.</li>
       <li><b>⋯</b> neben dem Schuljahr öffnet das Menü des Schuljahres: umbenennen, Lerngruppen exportieren oder importieren, neues Schuljahr und <b>Schuljahr löschen</b>. Beim Löschen zeigt eine <b>Sicherheitsfrage</b>, was alles verloren geht (Lerngruppen, Leistungsnachweise, Schüler:innen, mündliche Bewertungen); „Endgültig löschen“ wird erst frei, wenn der <b>Name des Schuljahres eingetippt</b> ist. Vorher wird auf Wunsch eine <b>Sicherungskopie</b> aller Daten heruntergeladen (mit „Öffnen …“ wieder ladbar). Direkt danach lässt sich das Löschen auch mit ↶ rückgängig machen.</li></ul>
       <p><b>Viele Lerngruppen – Ansicht „einzeln“:</b> Oben in der Seitenleiste schaltet <b>„☰ alle“ / „▭ einzeln“</b> um. In der Ansicht „einzeln“ steht oben nur <b>eine Lerngruppe</b> mit <b>‹ ›</b> zum Blättern (daneben z. B. „5/11“), darunter nur ihre Einträge. Ein <b>Klick auf den Namen</b> öffnet die <b>Schnellauswahl</b> aller Lerngruppen in zwei Spalten; ab neun Lerngruppen gibt es ein Suchfeld (tippen, Enter wählt die erste Fundstelle, Esc schließt). Beim Wechseln bleibt die Ansicht – Schüler:innen, Jahresübersicht oder Sitzplan – erhalten; aus einem Leistungsnachweis heraus geht es zur Jahresübersicht der neuen Lerngruppe. Die Einstellung bleibt gespeichert.</p>
@@ -6009,6 +6070,11 @@ function renderHelp() {
       <h4>Statistik und Mittelwerte</h4>
       ${fig('stats', 'Statistikzeile über der Tabelle: Teilnahme, Durchschnitte, Anteil 5 und 6, Grenze für 4- und rechts ein kleiner Notenspiegel im Notenformat des Leistungsnachweises; die senkrechte gestrichelte Linie markiert den Median (beim Darüberfahren mit Name und Platz).')}
       ${fig('avgrow', 'Unter der Tabelle: Mittelwerte je Aufgabe und Gruppe, in Prozent und als orangefarbene Balken in der Spalte „Übersicht“ – zum Vergleich mit den graugrünen Balken jeder Person.', 760)}
+      <h4>Versionen A, B, C … einer Arbeit</h4>
+      <ul><li>In der Zeile <b>„Aufgabe“</b> legt <b>„Versionen …“</b> die Versionen fest (z. B. „A, B“ oder „A, B, C“). Alle Versionen haben dieselbe Punkteverteilung.</li>
+      <li>Vor jedem Namen steht ein kleines Feld: Ein Klick darauf (oder auf den Namen) ordnet die Version zu – A → B → … → keine.</li>
+      <li>Die Schaltfläche daneben (z. B. <b>„alle ▾“</b>) öffnet eine Liste mit <b>Häkchen</b>: Version A, B, C … und „ohne Version“, dazu „alle“ und „keine“. Die Tabelle zeigt nur die Personen der angehakten Versionen.</li>
+      <li>Mit <b>„Vergleich“</b> zeigt jeder Spaltenkopf (Aufgabe, Gruppe, Punkte, Prozent, Note …) beim Überfahren – auf dem iPad beim Antippen – seine Verteilung <b>je angehakter Version untereinander</b>, ganz unten zum Vergleich „alle“. Der Titel „Aufgabe“ zeigt eine Übersichtstabelle mit Ø je Aufgabe, Ø Punkte, Ø % und Ø Note je Version; die beste Version ist grün.</li></ul>
       <h4>Bewertung mit der Skala ++ / + / o / − / −−</h4>
       ${fig('pm', 'Bei der Skala erscheint unter dem Feld eine Auswahlleiste; nach dem Klick geht es zur nächsten Person.')}
       <p>Zahlen sind hier nicht möglich. Alternativ mit der Tastatur: + / − eine Stufe besser bzw. schlechter, o, Entf leert. Jede Stufe zählt als Mitte ihres Notenbereichs; die Höchstpunktzahl wirkt als Gewicht der Teilaufgabe. Mittelwerte, Gesamtergebnis, Diagrammbeschriftung und Durchschnitt im Ausdruck erscheinen ebenfalls als ++ / + / o / − / −−; die Zeile „Ø %“ entfällt.</p>`],
@@ -6103,14 +6169,15 @@ function renderHelp() {
       <li>Innerhalb einer Kategorie werden Leistungsnachweise und Unterkategorien mit ihrem Gewicht gemittelt, dann weiter nach oben. Gewicht 0 = zählt nicht.</li>
       <li>In der Seitenleiste sind Kategorien mit einem farbigen <b>Dreieck ▼</b> markiert, Leistungsnachweise mit einem Punkt. Ein Klick auf das Dreieck klappt die Kategorie ein bzw. aus; ein Klick auf den Namen öffnet die <b>Übersicht dieser Kategorie</b> – wie die Jahresübersicht, aber nur mit ihren Leistungsnachweisen und Unterkategorien und mit dem gewichteten Kategoriedurchschnitt (Lerngruppe und Einzelansicht).</li></ul>`],
     ['seat', 'Sitzplan, mündliche Bewertung & Checklisten', `
-      <p>In der Seitenleiste öffnet <b>„Sitzplan &amp; mündlich“</b> unter jeder Lerngruppe den Sitzplan. Die Tafel ist unten (umstellbar auf oben). Es gibt drei Ansichten:</p>
+      <p>In der Seitenleiste öffnet <b>„Sitzplan &amp; mündlich“</b> unter jeder Lerngruppe den Sitzplan. Die Tafel ist unten (umstellbar auf oben). Oben stehen die Ansichten <b>Sitzplan bearbeiten</b>, <b>Bewerten</b>, <b>Leistungsnachweis</b>, <b>Übersicht</b>, <b>Kommentare</b> und <b>Checkliste</b>:</p>
       ${fig('seatedit', 'Sitzplan bearbeiten: U-Form mit innerer Reihe auf Karopapier; an jedem Platz ✥ verschieben, ⟳ drehen, × entfernen.', 760)}
       <ul><li><b>Anordnung:</b> <b>Reihen</b> (Reihen, Plätze je Reihe, Gang nach … Plätzen), <b>Tischgruppen</b> mit 4, 6 oder 8 Plätzen (Anzahl der Gruppen, Gruppen nebeneinander) oder <b>U-Form</b> (Plätze hinten, je Seite, dazu wahlweise eine oder mehrere <b>Reihen innen</b>). „Anordnung erzeugen“ legt die Plätze neu an; vorhandene Namen werden in Leserichtung übernommen.</li>
       <li><b>Karo – freie Anordnung:</b> Beim Bearbeiten wird das Karo so verkleinert, dass der ganze Raum ins Fenster passt (Namen und Plätze entsprechend kleiner). Jeder Platz rastet im Karo ein. Am Platz: <b>✥</b> anfassen und ziehen = verschieben, <b>⟳</b> = Blickrichtung drehen (waagerecht ↔ senkrecht; der dicke Rand zeigt, wohin der Platz blickt), <b>×</b> = entfernen. Mit <b>„▭ waagerecht“</b> bzw. <b>„▯ senkrecht“</b> und einem Klick ins Karo werden neue Plätze gesetzt.</li>
       <li><b>Namen zuordnen:</b> Aus der Liste „Ohne Platz“ auf einen Platz ziehen; auf einen besetzten Platz gezogen werden die beiden <b>getauscht</b>, zurück in die Liste = Platz frei. Die Liste „Ohne Platz“ ist bei „Vorname zuerst“ nach Vornamen sortiert, sonst nach Nachnamen; „Freie Namen verteilen“ setzt die übrigen Namen in dieser Reihenfolge auf freie Plätze. Im Sitzplan ist der <b>Vorname fett</b> hervorgehoben; mit dem Haken <b>„Vorname zuerst“</b> (beim Bearbeiten und beim Bewerten) steht er über dem Nachnamen, sonst darunter – Vor- und Nachname stehen immer in zwei Zeilen, jeder Teil in genau einer Zeile; zu lange Namen werden mit „…“ gekürzt (vollständig beim Darüberfahren). Welcher Teil der Vorname ist, richtet sich nach der Einstellung „Namen sind eingetragen als …“ in der Schülerliste.</li>
       <li><b>Bewerten:</b> Direkt auf den Platz klicken – <b>linker Rand = schlechter</b> (−, dann −−), <b>rechter Rand = besser</b> (+, dann ++), <b>Mitte = o</b>. Beim Darüberfahren zeigen − und + die Ränder an; in der Ecke links oben das <b>Kommentarsymbol</b> wie bei den Aufgaben der Bewertung – ein Klick öffnet den Kommentar zu dieser Stunde mit passenden <b>Textbausteinen</b> (mündliche Mitarbeit allgemein und fachspezifisch, in den Fremdsprachen in der Zielsprache, bereits in der Lerngruppe verwendete und eigene Vorlagen – mit Vornamen, bearbeitbar wie bei den Aufgaben), ein <b>grünes Dreieck</b> zeigt einen vorhandenen Kommentar (beim Darüberfahren im Tooltip) –, rechts oben <b>f</b> = fehlt (der Platz wird grau schraffiert) und <b>×</b> = Bewertung entfernen. Bewertete Plätze sind in der Farbe der Stufe hinterlegt. Mit „+ Stunde“ eine Stunde (Datum, Thema) anlegen – die erste Bewertung ohne Stunde legt automatisch eine mit dem heutigen Datum an; frühere Stunden über die Auswahl öffnen und ändern. <b>Datum und Thema</b> der gewählten Stunde stehen direkt daneben und lassen sich dort jederzeit ändern; in der Übersicht ebenso über ✎ am Spaltenkopf.</li>
       <li><b>Bisherige Leistungen anzeigen:</b> „bisherige Bewertungen und Ø“ zeigt die letzten vier Bewertungen der anderen Stunden und den Durchschnitt aller Stunden – im <b>ganzen Notenbereich des Notensystems der Lerngruppe</b>, nicht nur in den fünf Stufen der Eingabe: bei MSS-Punkten z. B. „Ø 9,4“, bei Noten 1–6 „Ø 2,4“, bei Noten mit Tendenz „Ø 2−“, bei der Skala „Ø +“. Gerechnet wird mit ++ = 14, + = 11, o = 8, − = 5, −− = 1 MSS-Punkten bzw. den Noten 1 bis 5. Derselbe Wert steht in der Übersicht des Sitzplans, in der Jahresübersicht und in der Einzelansicht und geht so (in MSS-Punkten bzw. als Ø Note mit Nachkommastellen) in die Gesamtbewertung ein; „Gesamtnote (Jahresübersicht)“ zusätzlich das gewichtete Gesamtergebnis aus der Jahresübersicht – als farbiges Etikett hinter dem Ø (dann mit den letzten drei statt vier Bewertungen) und im <b>Notensystem der Lerngruppe</b> (Lerngruppe bearbeiten): MSS-Punkte mit einer Nachkommastelle, bei Noten 1–6 der Ø der Noten (z. B. 2,4), bei Noten mit Tendenz die Note mit Tendenz (z. B. 2−, aus den gewichteten MSS-Punkten) und bei der Skala ++ / + / o / − / −−. Beim Überfahren stehen MSS-Punkte und Ø Note genau.</li>
-      <li><b>Übersicht:</b> Tabelle aller Stunden mit Anzahl, Fehlzeiten und Ø je Person (++ = 14, + = 11, o = 8, − = 5, −− = 1 MSS-Punkte; „fehlt“ zählt nicht). Ein Klick auf ein Datum öffnet die Stunde im Sitzplan.</li></ul>
+      <li><b>Übersicht:</b> Tabelle aller Stunden mit Anzahl, Fehlzeiten und Ø je Person (++ = 14, + = 11, o = 8, − = 5, −− = 1 MSS-Punkte; „fehlt“ zählt nicht). Ein Klick auf ein Datum öffnet die Stunde im Sitzplan.</li>
+      <li><b>Leistungsnachweis:</b> Oben einen Leistungsnachweis der Lerngruppe wählen (der neueste ist vorgewählt). An jedem Platz steht die <b>Endnote</b> im Notensystem dieses Leistungsnachweises, farbig wie im Notenspiegel, darunter Punkte und Prozent; „–“ = nicht mitgeschrieben. <b>Platz anklicken bzw. antippen</b> öffnet die Auswahl aller Noten bzw. Punkte – die gewählte Note ist <b>orange umrandet mit ✎</b> und gilt überall: in der Bewertungstabelle (Spalte „Gesamt“), im Ausdruck und in der Gesamtbewertung. „↺ berechnete Note verwenden“ nimmt die Änderung zurück. Bei der Art der Korrektur <b>„Nur Note“</b> wird die Note hier direkt festgelegt – ohne Punkte; freie Plätze zeigen „+ Note“ („× Note entfernen“ löscht sie wieder). Bei Punkten bekommt eine Person ohne Punkte erst nach dem Eintragen eine Endnote. In derselben Auswahl stehen unter <b>„Kategorien (Ø, gewichtet)“</b> auch alle Kategorien und die <b>Gesamtbewertung</b>: Am Platz steht dann der gewichtete Ø wie in der Jahresübersicht (mit Unterkategorien und ggf. mündlicher Bewertung) im Notensystem der Lerngruppe; Antippen zeigt die einzelnen Noten. Geändert werden Noten über die einzelnen Leistungsnachweise. Die Schaltfläche <b>„Im Sitzplan“</b> oben in der Jahresübersicht und in der Übersicht jeder Kategorie öffnet direkt diese Ansicht; zurück geht es mit „Kategorie öffnen“ bzw. „Jahresübersicht öffnen“. „Bewertung öffnen“ springt zum Leistungsnachweis, umgekehrt öffnet <b>„Im Sitzplan“</b> oben in jedem Leistungsnachweis (neben „Kopieren / Verschieben …“) direkt diese Ansicht.</li></ul>
       ${fig('seatrate', 'Bewerten: links klicken = schlechter, rechts = besser, Mitte = o; darunter die bisherigen Bewertungen mit Ø und – wahlweise – die Gesamtnote. Rechts drei frei gesetzte senkrechte Plätze.', 760)}
       ${fig('seatlist', 'Übersicht der mündlichen Bewertungen aller Stunden mit Ø je Person.', 620)}
       <p><b>Kommentare:</b> Die Ansicht „Kommentare“ (hinter „Übersicht“) listet alle Kommentare <b>nach Personen gruppiert</b> und innerhalb jeder Person <b>nach Datum</b> – mit Thema und Bewertung der Stunde. Ein Klick auf den Spaltenkopf <b>„Name“</b> bzw. <b>„Datum“</b> kehrt die Reihenfolge um (▲ aufsteigend, ▼ absteigend); ein Klick auf einen Kommentar öffnet ihn zum Bearbeiten (leeren = löschen). Wird dieselbe Formulierung (z. B. ein Textbaustein) bei einer Person <b>mehrfach</b> verwendet, steht dahinter ein <b>Zähler</b> in zeitlicher Reihenfolge – beim ersten Mal (1), dann (2), (3) …, z. B. „Hausaufgabe fehlte (3).“ Der Vorname am Satzanfang und Groß-/Kleinschreibung am Anfang zählen dabei nicht als Unterschied. <b>„🖨 Drucken …“</b> über der Liste druckt sie in der gewählten Sortierung mit Zählern – im Hoch- oder Querformat, auch als PDF, wahlweise <b>jede Person auf einer eigenen Seite</b> (z. B. als Grundlage für Gespräche).</p>
@@ -6152,11 +6219,20 @@ function renderHelp() {
       <p class="hint">Am Mac statt <kbd>Strg</kbd> die Befehlstaste <kbd>⌘</kbd> verwenden, z. B. <kbd>⌘</kbd>+<kbd>K</kbd> und <kbd>⌘</kbd>+<kbd>Enter</kbd>. Auf dem iPad mit externer Tastatur ebenfalls <kbd>⌘</kbd> statt <kbd>Strg</kbd>, und zum nächsten Feld <kbd>Alt</kbd>+<kbd>Tab</kbd> statt <kbd>Tab</kbd>.</p>`],
     ['versions', 'Versionen', `
       <p>Hier sind die Änderungen der einzelnen Versionen festgehalten, die neueste zuerst. Die eigenen Daten (Datei <span class="mono">Noten_Kürzel.json</span>) funktionieren mit jeder neueren Version weiter.</p>
+      <h4>Version vom 18.12.2026</h4>
+      <ul><li><b>Sitzplan › Leistungsnachweis</b>: Endnote eines gewählten Leistungsnachweises an jedem Platz (mit Punkten und Prozent); Platz antippen = Note ändern (orange ✎, gilt überall), ↺ = zurück zur berechneten Note; bei „Nur Note“ die Note direkt festlegen; auch der Ø einer <b>Kategorie</b> oder der Gesamtbewertung lässt sich im Sitzplan anzeigen – „Im Sitzplan“ auch in Jahresübersicht und Kategorie-Übersicht. Schaltfläche <b>„Im Sitzplan“</b> in jedem Leistungsnachweis.</li>
+      <li><b>Mischgruppen</b>: unter Schüler:innen „Klassen zuordnen“ – Feld Klasse je Person, Sortierung nach Klasse und dann alphabetisch (bleibt auf Wunsch automatisch sortiert); Klasse für neue Namen, nach „;“ oder als Excel-Spalte.</li>
+      <li>Namen wie <b>„Schmidt Mia (10a)“</b> werden beim Anlegen der Lerngruppe, beim Hinzufügen und beim Einschalten von „Klassen zuordnen“ automatisch der Klasse 10a zugeordnet.</li>
+      <li><b>Versionen</b>: Auswahl mit Häkchen, welche Versionen angezeigt und verglichen werden; der Vergleich zeigt in jedem Spaltenkopf die Verteilung je Version untereinander.</li></ul>
+      <h4>Version vom 16.12.2026</h4>
+      <ul><li><b>Versionen A, B, C …</b> eines Leistungsnachweises: Zuordnung per Klick auf den Namen, Filter und Vergleich der Versionen.</li>
+      <li><b>Gesamtnote auf dem iPad ändern</b> (Auswahl der Noten bzw. Punkte); Punkte auch direkt und mit + / − eingeben; der Schieberegler bleibt offen, bis „✓ fertig“ oder daneben getippt wird.</li>
+      <li><b>Mündliche Note je Zeitraum manuell</b> festlegen (Sitzplan › Übersicht); Zeiträume mit eigenem Beginn und Ende, beliebig viele; „Zeiträume festlegen …“ auch beim Bewerten.</li>
+      <li>Neues App-Symbol; Sicherung heißt <span class="mono">Noten_Kürzel.json</span>; Seitenleiste einklappbar oder dauerhaft sichtbar.</li></ul>
       <h4>Version vom 11.12.2026 (iPad)</h4>
       <ul><li><b>iPad als Web-App</b> vom Home-Bildschirm: Speichern über das Teilen-Menü („In Dateien sichern“), Öffnen aus der Dateien-App, dauerhafter Speicher.</li>
       <li><b>Erinnerung</b> an die Sicherung; <b>Warnung beim Öffnen</b>, wenn Gerät und Datei unterschiedlich aktuell sind; Hinweis nach längerer Pause.</li>
       <li><b>Zeiträume für die mündliche Bewertung</b> (Sitzplan › Übersicht › „Zeiträume festlegen …“, z. B. Halbjahre): Ø je Zeitraum anzeigen und getrennt als Kategorie in die Gesamtbewertung übernehmen; unter Kategorien &amp; Gewichte je Sitzplan-Kategorie wählbar.</li>
-      <li><b>Versionen A, B, C …</b> eines Leistungsnachweises: in der Zeile „Aufgabe“ „Versionen …“ festlegen; Klick auf einen Namen ordnet die Version zu (A → B → … → keine); Auswahlliste mit Häkchen: welche Versionen angezeigt und verglichen werden; mit „Vergleich“ zeigen die Spaltenköpfe beim Überfahren (iPad: antippen) die Verteilung je gewählter Version untereinander, der Titel „Aufgabe“ eine Übersicht mit Ø je Aufgabe, Ø Punkte, Ø % und Ø Note.</li>
       <li><b>Mündliche Note je Zeitraum manuell festlegen:</b> Sitzplan › Übersicht, Zeitraum wählen, Ø antippen und Note wählen (orange markiert, zählt so auch in der Gesamtbewertung); „↺ berechnete Note verwenden“ nimmt sie zurück.</li>
       <li><b>Seitenleiste</b> mit den Lerngruppen: eingeklappt, ☰ oben links klappt sie aus; mit „Leiste immer anzeigen“ bleibt sie dauerhaft sichtbar und der Inhalt rückt nach rechts.</li>
       <li><b>App-Sperre</b> mit Passwort und – je nach Gerät – Face ID / Touch ID (iPad, iPhone, Mac), Windows Hello oder Fingerabdruck (Android); Schloss in der Titelleiste sperrt sofort.</li>
@@ -6340,7 +6416,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '18.12.2026 · Klassen 2';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '18.12.2026 · Sitzplan-Kategorien 2';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
