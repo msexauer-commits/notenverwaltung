@@ -559,6 +559,10 @@ td.warn{background:var(--warn)} td.over{background:var(--err);color:var(--err-in
 
 /* students */
 .slist{display:grid;grid-template-columns:30px 1fr 130px auto;gap:4px 8px;align-items:center;max-width:520px}
+.slist.kl{grid-template-columns:30px 1fr 64px 120px auto;max-width:560px}
+.slist .klin{text-align:center}
+.klbar{margin-top:-2px}
+.klnew label{display:flex;align-items:center;gap:8px;font-size:13.5px}
 .slist input{width:100%}
 .slist .vn{color:#1f6f5c}
 .slist .vn:placeholder-shown{color:inherit}
@@ -2295,6 +2299,10 @@ async function copyGroupFromYear(src) {
 }
 /* Namen aus einer eingefügten Liste (z. B. aus dem Klassenbuch des Schulmanagers oder aus Excel): je Zeile ein Name,
    Tabulatoren werden zu Leerzeichen, vorangestellte Nummern („1.“, „12)“) entfallen, Leerzeilen werden ignoriert */
+/* Mischgruppen: Klasse je Person (s.kl); Sortierung nach Klasse (5a < 10b), ohne Klasse zuletzt, dann alphabetisch */
+const klUsed = g => [...new Set(g.students.map(s => s.kl).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+const klCmp = (a, b) => (!a.kl - !b.kl) || (a.kl || '').localeCompare(b.kl || '', 'de', { numeric: true, sensitivity: 'base' }) || a.name.localeCompare(b.name, 'de');
+const klSortApply = g => g.students.sort(klCmp);
 const splitNames = txt => (txt || '').split(/\r?\n/).map(s => s.split('\t').map(x => x.trim()).filter(Boolean).join(' ').replace(/^\d{1,3}\s*[.)]?\s+(?=\D)/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
 
 function blankTest(title) {
@@ -2605,19 +2613,30 @@ function renderStudents(g) {
         <div class="vnbar"><b>Vorname in Kommentaren:</b>
           <label class="chk"><input type="checkbox" id="vnOn" ${g.noNames ? '' : 'checked'}> Kommentare mit dem Vornamen beginnen</label>
           ${g.noNames ? '' : `<span>Namen sind eingetragen als <select id="vnOrd"><option value="NV" ${g.nameOrder !== 'VN' ? 'selected' : ''}>Nachname Vorname</option><option value="VN" ${g.nameOrder === 'VN' ? 'selected' : ''}>Vorname Nachname</option></select></span>`}</div>
-        <div class="slist"><span></span><span class="sh">Name</span><span class="sh">${g.noNames ? '' : 'Vorname (Anrede)'}</span><span></span>
-        ${g.students.map((s, i) => `<span class="hint num">${i + 1}</span><input type="text" data-sid="${s.id}" value="${esc(s.name)}">${g.noNames ? '<span></span>' : `<input type="text" class="vn" data-vn="${s.id}" value="${esc(s.vorname || '')}" placeholder="${esc(firstName({ ...g, students: [] }, s.name))}" title="Vorname für die Anrede in Kommentaren – leer = automatisch (grau). Eintragen z. B. für Rufnamen oder Doppelnamen.">`}<button class="small ghost danger" data-del="${s.id}" title="Entfernen">✕</button>`).join('')}</div>
+        <div class="vnbar klbar"><b>Mischgruppe:</b>
+          <label class="chk"><input type="checkbox" id="klOn" ${g.mixKl ? 'checked' : ''}> Klassen zuordnen</label>
+          ${g.mixKl ? `<label class="chk"><input type="checkbox" id="klSort" ${g.klSort ? 'checked' : ''}> nach Klasse, dann alphabetisch sortieren</label>` : ''}</div>
+        <datalist id="klList">${klUsed(g).map(k => `<option value="${esc(k)}">`).join('')}</datalist>
+        <div class="slist${g.mixKl ? ' kl' : ''}"><span></span><span class="sh">Name</span>${g.mixKl ? '<span class="sh">Klasse</span>' : ''}<span class="sh">${g.noNames ? '' : 'Vorname (Anrede)'}</span><span></span>
+        ${g.students.map((s, i) => `<span class="hint num">${i + 1}</span><input type="text" data-sid="${s.id}" value="${esc(s.name)}">${g.mixKl ? `<input type="text" class="klin" data-kl="${s.id}" value="${esc(s.kl || '')}" list="klList" placeholder="–" title="Klasse dieser Person (Mischgruppe)">` : ''}${g.noNames ? '<span></span>' : `<input type="text" class="vn" data-vn="${s.id}" value="${esc(s.vorname || '')}" placeholder="${esc(firstName({ ...g, students: [] }, s.name))}" title="Vorname für die Anrede in Kommentaren – leer = automatisch (grau). Eintragen z. B. für Rufnamen oder Doppelnamen.">`}<button class="small ghost danger" data-del="${s.id}" title="Entfernen">✕</button>`).join('')}</div>
         ${g.noNames ? '' : '<p class="hint">Grau = automatisch aus dem Namen erkannt. Stimmt ein Vorname nicht (z. B. Rufname, Doppelname), einfach in die rechte Spalte schreiben.</p>'}
-        ${g.students.length ? '<p><button id="sSort">Alphabetisch sortieren</button></p>' : '<p class="hint">Noch keine Namen eingetragen.</p>'}
+        ${g.students.length ? `<p>${g.mixKl ? '<button id="sSortKl">Nach Klasse, dann alphabetisch</button> ' : ''}${g.mixKl && g.klSort ? '' : '<button id="sSort">Alphabetisch sortieren</button>'}</p>` : '<p class="hint">Noch keine Namen eingetragen.</p>'}
+        ${g.mixKl ? '<p class="hint">Die Reihenfolge dieser Liste gilt auch in der Bewertungstabelle. Mit „nach Klasse, dann alphabetisch sortieren“ bleibt sie beim Hinzufügen und beim Ändern einer Klasse automatisch sortiert.</p>' : ''}
       </div>
       <div class="card"><h3>Namen hinzufügen</h3>
-        <textarea id="sAdd" rows="10" style="width:100%" placeholder="Nachname Vorname&#10;eine Person pro Zeile&#10;(auch aus Excel einfügbar)"></textarea>
+        <textarea id="sAdd" rows="10" style="width:100%" placeholder="Nachname Vorname${g.mixKl ? '; Klasse' : ''}&#10;eine Person pro Zeile&#10;(auch aus Excel einfügbar)"></textarea>
+        ${g.mixKl ? `<p class="klnew"><label>Klasse für neue Namen <input type="text" id="sAddKl" list="klList" placeholder="z. B. 9a" style="width:96px"></label></p><p class="hint">Steht die Klasse in der Zeile (nach „;“ oder als eigene Excel-Spalte), wird sie übernommen.</p>` : ''}
         <p><button class="primary" id="sAddBtn">Hinzufügen</button></p>
         <p class="hint">Die Liste gilt für alle Leistungsnachweise dieser Lerngruppe. Wer bei einem Leistungsnachweis keine Punkte hat, gilt dort als „nicht mitgeschrieben“ und zählt nicht in Durchschnitt und Notenspiegel.</p>
       </div></div>`;
   $$('.slist input[data-sid]', main).forEach(inp => inp.onchange = () => { g.students.find(s => s.id === inp.dataset.sid).name = inp.value.trim(); save(); renderSide(); renderStudents(g); });
   $$('.slist input[data-vn]', main).forEach(inp => inp.onchange = () => { const s = g.students.find(x => x.id === inp.dataset.vn), v = inp.value.trim(); if (v) s.vorname = v; else delete s.vorname; save(); });
   $('#vnOn').onchange = e => { if (e.target.checked) delete g.noNames; else g.noNames = true; save(); renderStudents(g); };
+  $('#klOn').onchange = e => { if (e.target.checked) g.mixKl = true; else { delete g.mixKl; delete g.klSort; } save(); renderStudents(g); };
+  if ($('#klSort')) $('#klSort').onchange = e => { if (e.target.checked) { g.klSort = true; klSortApply(g); } else delete g.klSort; save(); renderStudents(g); };
+  $$('.slist input[data-kl]', main).forEach(inp => inp.onchange = () => { const s = g.students.find(x => x.id === inp.dataset.kl), v = inp.value.trim(); if (v) s.kl = v; else delete s.kl;
+    if (g.klSort) klSortApply(g); save(); renderStudents(g); });
+  if ($('#sSortKl')) $('#sSortKl').onclick = () => { klSortApply(g); save(); render(); };
   if ($('#vnOrd')) $('#vnOrd').onchange = e => { g.nameOrder = e.target.value; save(); renderStudents(g); };
   $$('[data-del]', main).forEach(b => b.onclick = async () => {
     const s = g.students.find(s => s.id === b.dataset.del);
@@ -2627,7 +2646,13 @@ function renderStudents(g) {
     save(); render();
   });
   if ($('#sSort')) $('#sSort').onclick = () => { g.students.sort((a, b) => a.name.localeCompare(b.name, 'de')); save(); render(); };
-  $('#sAddBtn').onclick = () => { splitNames($('#sAdd').value).forEach(n => g.students.push({ id: uid(), name: n })); save(); render(); };
+  $('#sAddBtn').onclick = () => {
+    if (!g.mixKl) splitNames($('#sAdd').value).forEach(n => g.students.push({ id: uid(), name: n }));
+    else { const def = ($('#sAddKl').value || '').trim();
+      ($('#sAdd').value || '').split(/\r?\n/).forEach(line => { let kl = '', parts = line.split(/\t|;/).map(x => x.trim()).filter(Boolean);
+        if (parts.length > 1 && /^\d{1,2}\s?[A-Za-zÄÖÜäöü]{0,4}\d?$|^[A-Za-zÄÖÜäöü]{0,3}\s?\d{1,2}[a-z]?$/.test(parts[parts.length - 1])) kl = parts.pop();
+        const n = splitNames(parts.join('\t'))[0]; if (n) g.students.push({ id: uid(), name: n, ...((kl || def) ? { kl: kl || def } : {}) }); }); }
+    if (g.mixKl && g.klSort) klSortApply(g); save(); render(); };
   $('#gRen').onclick = async () => {
     const r = await dialog({ title: 'Lerngruppe bearbeiten', fields: [{ label: 'Bezeichnung', value: g.name }, { label: 'Fach (für passende Kommentar-Bausteine)', type: 'select', value: g.subject || '', options: [{ value: '', label: '– kein Fach –' }, ...SUBJECTS.map(x => ({ value: x, label: x }))] }, { label: 'Notensystem der Leistungsnachweise (Vorgabe für neue, je Leistungsnachweis änderbar)', type: 'select', value: g.defMode || 'MSS', options: MODE_OPTS }, { label: 'Klasse bzw. Jahrgangsstufe (z. B. 8b, 12) – für Rückmeldezettel und Dreierprobe; leer = Bezeichnung', value: g.klasse || '' }, { label: 'Kurs (optional, z. B. M1, GK 2)', value: g.kurs || '' }], ok: 'Speichern' });
     if (r && r[0].trim()) { g.name = r[0].trim(); g.subject = r[1]; g.defMode = r[2]; if (r[3].trim()) g.klasse = r[3].trim(); else delete g.klasse; if (r[4].trim()) g.kurs = r[4].trim(); else delete g.kurs; save(); render(); }
@@ -5854,6 +5879,7 @@ function renderHelp() {
       <p>Die Korrekturhilfe verwaltet die Leistungsnachweise all deiner Lerngruppen eines Schuljahres: Punkte je Teilaufgabe erfassen, Noten automatisch berechnen, Notenspiegel und Rückmeldezettel drucken und am Ende des Jahres gewichtet auswerten. Alles läuft in dieser einen HTML-Datei, ohne Installation und ohne Internet.</p>
       <ol><li><b>Schuljahr anlegen</b> (oben „+ Schuljahr“) oder zum Ausprobieren das <b>Beispiel</b> laden.</li>
       <li>Links <b>„+ Lerngruppe“</b>: Bezeichnung, Fach, <b>Notensystem</b>, <b>Klasse bzw. Jahrgangsstufe</b>, ggf. <b>Kurs</b> und die Namen eintragen. Die Namen lassen sich einfach per <b>Kopieren und Einfügen</b> übernehmen – z. B. aus dem <b>Klassenbuch des Schulmanagers</b> (Schülerliste markieren, Strg+C, im Namensfeld Strg+V) oder aus Excel. Je Zeile steht ein Name; <b>Leerzeilen werden ignoriert</b>, Tabulatoren zwischen Nach- und Vorname werden zu Leerzeichen und vorangestellte Nummern („1.“, „2.“ …) entfallen. Auf der Seite <b>Schüler:innen</b> lassen sich so auch später weitere Namen als Liste einfügen. Klasse/Jahrgangsstufe und Kurs stehen auf jedem Rückmeldezettel hinter der Bezeichnung des Leistungsnachweises (z. B. „Klausur 2 – Ableitungen · 12 M1“) und im Formular der Dreierprobe; ohne Angabe wird die Bezeichnung der Lerngruppe verwendet. Das Notensystem (MSS-Punkte, Noten, Noten mit Tendenz, Skala) ist die Vorgabe für alle neuen Leistungsnachweise der Lerngruppe und kann bei jedem einzelnen geändert werden; nachträglich unter „Schüler:innen“ › „Bezeichnung, Fach, Klasse &amp; Notensystem …“.</li>
+      <li><b>Mischgruppen</b> (z. B. Kurse oder Wahlpflichtfächer aus mehreren Klassen): Unter <b>Schüler:innen</b> „Klassen zuordnen“ anhaken – dann hat jede Person ein Feld <b>Klasse</b> (Vorschläge aus den schon vergebenen Klassen). Beim Hinzufügen gilt „Klasse für neue Namen“, oder die Klasse steht in der Zeile hinter „;“ bzw. als eigene Excel-Spalte. „Nach Klasse, dann alphabetisch sortieren“ ordnet die Liste – und damit die Bewertungstabelle – nach Klasse (5a vor 10b, ohne Klasse zuletzt) und innerhalb der Klasse nach dem Alphabet und hält sie so sortiert. Die Einstellung gilt je Lerngruppe.</li>
       ${fig('newgroup', 'Neue Lerngruppe mit Notensystem als Vorgabe für neue Leistungsnachweise, Klasse bzw. Jahrgangsstufe und Kurs.', 380)}
       <li>In der Lerngruppe <b>„+ Leistungsnachweis“</b>: Titel, Datum, Bewertungsart, Kategorie, Gewicht und <b>Anzahl der Aufgaben</b> mit Höchstpunktzahl (oder Aufgaben eines anderen Leistungsnachweises übernehmen).</li>
       <li>Aufgaben und Höchstpunktzahlen eintragen, dann die Punkte erfassen.</li>
@@ -6304,7 +6330,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '16.12.2026 · Versionen';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '18.12.2026 · Klassen';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
