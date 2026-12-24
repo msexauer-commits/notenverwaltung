@@ -446,6 +446,7 @@ table.svoc{margin-top:6px;width:100%}table.svoc td{padding:3px 8px;vertical-alig
 .seatctl button:hover,.seatq button:hover{background:var(--acc);color:#fff}
 .seat2.rate{cursor:pointer;padding:2px 14px}
 .seat2.lnseat{cursor:pointer;padding:2px 8px}
+.card.oralsrc{padding:8px 12px;font-size:13.5px;background:#f3f8f5}
 .seat2.lnseat:hover{outline:2px solid var(--acc);outline-offset:-2px}
 .seat2.lnseat .seatnm,.seat2.lnseat .seatmkl,.seat2.lnseat .seatprev{pointer-events:none}
 .seat2.lnseat .lnmk{font-size:19px}
@@ -2905,6 +2906,27 @@ function oralLab(g, mss, note) {
   return fmt(mss, 1);
 }
 /* Wert der Sitzplan-Bewertung für die Gesamtbewertung: Ø in MSS-Punkten bzw. als Note */
+/* Ø der mündlichen Bewertung eines Zeitraums als Note übernehmen: Leistungsnachweis „Nur Note“ (t.oralSrc = { pid, at }) */
+function oralNoteFill(g, t) {
+  const pid = t.oralSrc.pid || ''; t.og = {}; let n = 0;
+  g.students.forEach(s => { const st = oralStat(g, s.id, pid); if (st.mss == null) return;
+    let v = st.man && parseGrade(String(st.sym), t.mode) != null ? st.sym : gradeOfMss(Math.round(st.mss), t.mode);   // Ø auf ganze Punkte gerundet; manuell festgelegte Note bleibt
+    t.og[s.id] = String(v); n++; });
+  t.oralSrc.at = new Date().toISOString(); return n;
+}
+async function oralToNote(g, pid, done) {
+  const P = periodById(g, pid), today = todayISO();
+  const r = await dialog({ title: `Mündliche Bewertung als Note – ${g.name}`, text: `<span class="hint">Der Ø ${P ? 'im Zeitraum „' + esc(P.name) + '“' : 'aller Stunden'} (bzw. die manuell festgelegte Note) wird für jede Person als Note in einen neuen Leistungsnachweis „Nur Note“ übernommen – es wird <b>keine eigene Kategorie</b> angelegt. Später kommen neue Bewertungen mit „aktualisieren“ dazu.</span>`, fields: [
+    { label: 'Bezeichnung', value: P ? 'Mündliche Mitarbeit ' + P.name : 'Mündliche Mitarbeit' },
+    { label: 'Datum', type: 'date', value: P && P.to && P.to < today ? P.to : today },
+    { label: 'Kategorie', type: 'select', value: (catTree(g)[0] || { c: { id: '' } }).c.id, options: catOptList(g) },
+    { label: 'Gewicht innerhalb der Kategorie (z. B. 1, 2, 0,5)', value: '1', stepper: true }], ok: 'Übernehmen' });
+  if (!r || !String(r[0]).trim()) return;
+  const t = blankTest(String(r[0]).trim()); t.date = r[1] || today; t.mode = g.defMode || 'MSS'; t.catId = r[2]; t.weight = numIn(r[3]) ?? 1;
+  t.kind = 'note'; t.tasks = []; t.og = {}; t.oralSrc = { pid: pid || '' };
+  const n = oralNoteFill(g, t); g.tests.push(t); save(); renderSide(); done && done();
+  toast(`Note „${esc(t.title)}“ für ${n} Personen übernommen${t.catId && catById(g, t.catId) ? ' in „' + esc(catPath(g, catById(g, t.catId))) + '“' : ''}.`);
+}
 const oralVal = (g, sid, key, c) => { const st = oralStat(g, sid, c && c.oralP); if (st.mss == null) return null; return key === 'note' ? st.note : st.mss; };
 /* Kommentar zu einer Person in einer Stunde */
 async function oralNote(g, l, sid, done) {
@@ -3272,8 +3294,11 @@ function renderSeat(g) {
       <p class="hint">${pid ? `Zeitraum ${esc(periodTxt(periodById(g, pid)))}: ` : ''}<b>Ø antippen</b> legt die Note für ${pid ? 'diesen Zeitraum' : 'alle Stunden'} manuell fest (orange markiert; sie zählt dann auch in der Gesamtbewertung); „↺“ nimmt sie zurück. Ø aus allen Bewertungen (++ = 14, + = 11, o = 8, − = 5, −− = 1 MSS-Punkte); „f“ = fehlt, zählt nicht. Klick auf ein Datum öffnet die Stunde im Sitzplan.</p></div>
       <div class="oralcat oralfoot">${(() => { const OC = cats(g).filter(c => c.oral), sh = shares(g), used = new Set(OC.map(c => c.oralP || ''));
         const have = OC.map(oc => `<div>✓ <b>„${esc(oc.name)}“</b> – ${esc(periodTxt(periodById(g, oc.oralP)))}${oc.parentId ? ` · in „${esc(catPath(g, catById(g, oc.parentId)))}“` : ''} · Gewicht ${fmtP(oc.weight)} · Anteil gesamt ${pctTxt(sh[oc.id])} <a href="#" data-ocoff="${oc.id}" class="hint">nicht mehr berücksichtigen</a></div>`).join('');
-        const add = [{ id: '', name: 'alle Stunden' }, ...PS].filter(P => !used.has(P.id)).map(P => `<button class="${OC.length ? '' : 'primary '}small" data-ocon="${P.id}">${P.id ? `Ø ${esc(P.name)}` : 'Ø aller Stunden'} übernehmen</button>`).join(' ');
-        return `${have ? have + `<div style="margin-top:4px"><a href="#" id="oralCatEdit">Kategorien &amp; Gewichte …</a></div>` : 'Die mündlichen Bewertungen zählen noch nicht zur Gesamtbewertung.'}${add ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="hint">Als Kategorie in die Gesamtbewertung:</span> ${add}</div>` : ''}`; })()}</div>`;
+        const NT = g.tests.filter(t => t.oralSrc), usedN = new Set(NT.map(t => t.oralSrc.pid || ''));
+        const haveN = NT.map(t => `<div>✓ Note <b>„${esc(t.title)}“</b> – ${esc(periodTxt(periodById(g, t.oralSrc.pid)))}${t.catId && catById(g, t.catId) ? ` · in „${esc(catPath(g, catById(g, t.catId)))}“` : ' · ohne Kategorie'} · Gewicht ${fmtP(t.weight ?? 1)} · Stand ${fmtDate((t.oralSrc.at || '').slice(0, 10))}
+          <a href="#" data-onupd="${t.id}" class="hint">aktualisieren</a> · <a href="#" data-onopen="${t.id}" class="hint">öffnen</a></div>`).join('');
+        const add = [{ id: '', name: 'alle Stunden' }, ...PS].filter(P => !usedN.has(P.id) && !used.has(P.id)).map(P => `<button class="${OC.length || NT.length ? '' : 'primary '}small" data-onote="${P.id}">${P.id ? `Ø ${esc(P.name)}` : 'Ø aller Stunden'} als Note …</button>`).join(' ');
+        return `${have || haveN ? have + haveN + (have ? `<div style="margin-top:4px"><a href="#" id="oralCatEdit">Kategorien &amp; Gewichte …</a></div>` : '') : 'Die mündlichen Bewertungen zählen noch nicht zur Gesamtbewertung.'}${add ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="hint">Als Note (Leistungsnachweis „Nur Note“) in eine Kategorie übernehmen:</span> ${add}</div>` : ''}`; })()}</div>`;
   }
   $('#main').innerHTML = `<div class="view-head"><h2>${esc(g.name)}</h2><span class="sub">Sitzplan &amp; mündliche Bewertung</span>${tabs}</div>${body}`;
   const re = () => renderSeat(g);
@@ -3328,10 +3353,10 @@ function renderSeat(g) {
     $$('[data-oov]').forEach(b => b.onclick = () => { const pid = periodById(g, (sel.oralPer || {})[g.id]) ? sel.oralPer[g.id] : '', sid = b.dataset.oov, st = oralStat(g, sid, pid);
       gradePick(b, g.defMode || 'MSS', st.man ? st.sym : '', v => { oralSetOver(g, pid, sid, v); renderSide(); re(); }); });
     $('#oralPerEdit').onclick = () => editPeriods(g, () => { renderSide(); re(); });
-    $$('[data-ocon]').forEach(b => b.onclick = () => { cats(g); const P = periodById(g, b.dataset.ocon);
-      const nm = P ? 'Mündliche Mitarbeit ' + P.name : 'Mündliche Mitarbeit';
-      g.categories.push({ id: uid(), name: nm, weight: 1, oral: true, oralW: 1, ...(P ? { oralP: P.id } : {}), color: LABELS[g.categories.length % LABELS.length] }); save();
-      toast(`Kategorie „${esc(nm)}“ angelegt – Gewicht und Lage (z. B. in einer Halbjahres-Kategorie) unter Jahresübersicht › Kategorien &amp; Gewichte.`); renderSide(); re(); });
+    $$('[data-onote]').forEach(b => b.onclick = () => oralToNote(g, b.dataset.onote, re));
+    $$('[data-onupd]').forEach(a => a.onclick = e => { e.preventDefault(); const t = g.tests.find(x => x.id === a.dataset.onupd); if (!t) return;
+      const n = oralNoteFill(g, t); save(); renderSide(); re(); toast(`„${esc(t.title)}“ aktualisiert – ${n} Noten.`); });
+    $$('[data-onopen]').forEach(a => a.onclick = e => { e.preventDefault(); go({ group: g.id, test: a.dataset.onopen, view: 'test' }); });
     if ($('#oralCatEdit')) $('#oralCatEdit').onclick = e => { e.preventDefault(); sel.ovView ||= {}; sel.ovView[g.id] = 'edit'; go({ view: 'overview' }); };
     $$('[data-ocoff]').forEach(a => a.onclick = async e => { e.preventDefault(); const oc = catById(g, a.dataset.ocoff); if (!oc) return;
       if (!await confirmDlg('Nicht mehr berücksichtigen', `Kategorie „${esc(oc.name)}“ aus der Gesamtbewertung entfernen? Die Bewertungen im Sitzplan bleiben erhalten.${testsOf(g, oc.id).length || kids(g, oc.id).length ? ' Enthaltene Leistungsnachweise und Unterkategorien rücken eine Ebene nach oben.' : ''}`, 'Entfernen')) return;
@@ -3763,6 +3788,9 @@ function renderTest(t, g) {
     if (!await confirmDlg('Leistungsnachweis löschen', `„${esc(t.title)}“ mit allen Punkten endgültig löschen?`)) return;
     g.tests = g.tests.filter(x => x !== t); save(); go({ test: null, view: 'overview' });
   };
+  if (t.oralSrc) { const vh = $('#main .view-head'), P = periodById(g, t.oralSrc.pid), d = document.createElement('div'); d.className = 'card oralsrc';
+    d.innerHTML = `🗣 Aus dem Sitzplan übernommen: Ø der mündlichen Bewertung – ${esc(periodTxt(P))} · Stand ${fmtDate((t.oralSrc.at || '').slice(0, 10))} · <a href="#" id="osUpd">aktualisieren</a> <span class="hint">(überschreibt hier geänderte Noten)</span>`;
+    vh.after(d); $('#osUpd').onclick = e => { e.preventDefault(); const n = oralNoteFill(g, t); save(); renderSide(); render(); toast(`„${esc(t.title)}“ aktualisiert – ${n} Noten.`); }; }
   $('#tSeat').onclick = () => { sel.seatTab ||= {}; sel.seatTab[g.id] = 'ln'; sel.seatTest ||= {}; sel.seatTest[g.id] = t.id; go({ group: g.id, test: null, view: 'seat' }); };
   $('#tCopy').onclick = async () => {
     /* Kopieren oder Verschieben – auch in eine Lerngruppe eines anderen Schuljahres */
@@ -6271,9 +6299,11 @@ function renderHelp() {
       ${fig('seatcmt', 'Kommentare aus dem Sitzplan, gruppiert nach Personen, hier nach Datum absteigend; mehrfach verwendete Formulierungen mit Zähler (1), (2), (3).', 640)}
       <p><b>Drucken:</b> „🖨 Drucken …“ (beim Bearbeiten und beim Bewerten) druckt den Sitzplan auf eine Seite <b>A4 quer</b> – auf die Seite eingepasst, mit Tafel und Blickrichtung. Wählbar ist der Inhalt: <b>nur Namen</b>, <b>mit Bewertung der Stunde</b> (die gerade gewählte; „fehlt“ grau schraffiert), <b>mit Ø aller Stunden</b> (mit Anzahl) oder <b>mit leeren Feldern</b> zum Eintragen von Hand; dazu farbig oder schwarz-weiß, wahlweise die Kommentare der Stunde unter dem Plan und als PDF speichern.</p>
       ${fig('seatprint', 'Ausdruck des Sitzplans mit der Bewertung einer Stunde und ihren Kommentaren (A4 quer).', 640)}
-      <p><b>In die Gesamtbewertung übernehmen:</b> In der Übersicht steht am unteren Rand – beim Scrollen immer sichtbar – die Leiste zur Gesamtbewertung. Dort legt <b>„Als Kategorie in die Gesamtbewertung übernehmen“</b> die Kategorie <b>„Mündliche Mitarbeit“</b> an (🪑 Sitzplan). Ihr Wert für jede Person ist der Ø aller Bewertungen im Sitzplan in MSS-Punkten (für „Ø Note“ auf die Note gerundet). Sie verhält sich wie jede andere Kategorie: unter „Kategorien &amp; Gewichte“ umbenennen, Farbe wählen, <b>Gewicht</b> festlegen und – über „gehört zu“ oder per Ziehen – als <b>Unterkategorie</b> einordnen (z. B. in „Sonstige Leistungen“). Dort steht unter ihr die Zeile „Bewertungen im Sitzplan“ mit eigenem Gewicht; legt man zusätzlich Leistungsnachweise in diese Kategorie, werden sie damit gemittelt. In der Jahresübersicht erscheint eine Spalte „Sitzplan mündlich“ (mit Notenspiegel beim Überfahren), in der Einzelansicht eine Zeile mit Anzahl, Ø und Fehlzeiten. „nicht mehr berücksichtigen“ entfernt die Kategorie wieder – die Bewertungen im Sitzplan bleiben.</p>
-      ${fig('oralov', 'Jahresübersicht mit der Kategorie „Mündliche Mitarbeit“ als Unterkategorie der Hausaufgabenüberprüfungen: Spalte „Sitzplan mündlich“ mit dem Ø der Bewertungen im Sitzplan.', 760)}      <h4>Zeiträume (z. B. Halbjahre)</h4>
-      <p>In der Ansicht <b>Übersicht</b> legt „Zeiträume festlegen …“ beliebig viele Zeiträume mit Bezeichnung, <b>Beginn und Ende</b> an – z. B. Halbjahre, Quartale (beides per Knopf vorschlagbar) oder Unterrichtsreihen; je Zeitraum steht die Zahl der Stunden darin. Oben wählt „Zeitraum“, welche Stunden Tabelle und Ø zeigen. Unten lässt sich der Ø <b>je Zeitraum</b> als eigene Kategorie in die Gesamtbewertung übernehmen (z. B. „Mündliche Mitarbeit 1. Halbjahr“ und „… 2. Halbjahr“); unter Jahresübersicht › Kategorien &amp; Gewichte kann jede Sitzplan-Kategorie einem Zeitraum oder allen Stunden zugeordnet und in eine passende Kategorie (z. B. „1. Halbjahr“) gezogen werden.</p>
+      <p><b>In die Gesamtbewertung übernehmen:</b> In der Übersicht steht am unteren Rand – beim Scrollen immer sichtbar – die Leiste zur Gesamtbewertung. Dort übernimmt <b>„Ø aller Stunden als Note …“</b> bzw. <b>„Ø 1. Halbjahr als Note …“</b> (je Zeitraum ein Knopf) die mündliche Bewertung als <b>eine Note</b> – es wird <b>keine eigene Kategorie</b> angelegt, sondern ein Leistungsnachweis der Art <b>„Nur Note“</b>. Im Dialog wählen Sie Bezeichnung (z. B. „Mündliche Mitarbeit 1. Halbjahr“), Datum, die <b>Kategorie</b>, in die die Note zählt, und ihr Gewicht darin. Die Note jeder Person ist der Ø ihrer Bewertungen im Zeitraum, auf ganze Punkte bzw. die Note gerundet; eine in der Übersicht <b>manuell festgelegte Note</b> wird so übernommen.</p>
+      <p>Die Leiste zeigt danach „✓ Note … · Stand …“: <b>„aktualisieren“</b> übernimmt neue Bewertungen (überschreibt dabei im Leistungsnachweis geänderte Noten), <b>„öffnen“</b> springt zum Leistungsnachweis – dort steht oben derselbe Hinweis mit „aktualisieren“. Die Note lässt sich wie jede andere ändern, auch im Sitzplan › Leistungsnachweis; zum Entfernen den Leistungsnachweis löschen.</p>
+      <p class="hint">Früher angelegte Kategorien „Mündliche Mitarbeit“ (🪑 Sitzplan) funktionieren weiter und lassen sich mit „nicht mehr berücksichtigen“ entfernen.</p>
+      <h4>Zeiträume (z. B. Halbjahre)</h4>
+      <p>In der Ansicht <b>Übersicht</b> legt „Zeiträume festlegen …“ beliebig viele Zeiträume mit Bezeichnung, <b>Beginn und Ende</b> an – z. B. Halbjahre, Quartale (beides per Knopf vorschlagbar) oder Unterrichtsreihen; je Zeitraum steht die Zahl der Stunden darin. Oben wählt „Zeitraum“, welche Stunden Tabelle und Ø zeigen. Unten lässt sich der Ø <b>je Zeitraum</b> als Note übernehmen (z. B. „Mündliche Mitarbeit 1. Halbjahr“ in die Kategorie „1. Halbjahr“ oder „Sonstige Leistungen“) – siehe oben.</p>
       <p><b>Note manuell festlegen:</b> In der Übersicht den Ø einer Person antippen – es erscheint die Auswahl aller Noten bzw. Punkte des Notensystems. Die gewählte Note gilt für den oben gewählten Zeitraum (bzw. alle Stunden), ist orange markiert und zählt so auch in der Jahresübersicht und Gesamtbewertung; der berechnete Wert steht im Hinweis. „↺ berechnete Note verwenden“ nimmt die Änderung zurück.</p>`],
     ['dnd', 'Verschieben per Drag & Drop', `
       <div class="hcols">${fig('side', 'Seitenleiste: Kategorien mit farbigem Dreieck (ein-/ausklappen), Leistungsnachweise mit Punkt.', 220)}<div>
@@ -6299,7 +6329,8 @@ function renderHelp() {
     ['versions', 'Versionen', `
       <p>Hier sind die Änderungen der einzelnen Versionen festgehalten, die neueste zuerst. Die eigenen Daten (Datei <span class="mono">Noten_Kürzel.json</span>) funktionieren mit jeder neueren Version weiter.</p>
       <h4>Version vom 24.12.2026</h4>
-      <ul><li><b>Live-Abgleich zwischen Tabs:</b> Ist die Korrekturhilfe in mehreren Tabs oder Fenstern desselben Browsers offen, erscheinen Änderungen sofort überall – nur lokal im Browser, ohne Internet. Sperren gilt für alle Tabs.</li></ul>
+      <ul><li><b>Mündliche Bewertung als Note:</b> Der Ø eines Zeitraums wird als Note (Leistungsnachweis „Nur Note“) in eine wählbare Kategorie übernommen – keine eigene Kategorie mehr; „aktualisieren“ holt neue Bewertungen nach.</li>
+      <li><b>Live-Abgleich zwischen Tabs:</b> Ist die Korrekturhilfe in mehreren Tabs oder Fenstern desselben Browsers offen, erscheinen Änderungen sofort überall – nur lokal im Browser, ohne Internet. Sperren gilt für alle Tabs.</li></ul>
       <h4>Version vom 18.12.2026</h4>
       <ul><li><b>Excel-Export</b> der Jahresübersicht und der Kategorie-Übersichten (.xlsx, nur eingeblendete Spalten, Zahlen zum Weiterrechnen).</li>
       <li>Ausdruck schwarz-weiß: Noten ohne Rahmen.</li>
@@ -6499,7 +6530,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '24.12.2026 · Tabs synchron';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '24.12.2026 · Mündlich als Note';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
