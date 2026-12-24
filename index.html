@@ -449,6 +449,8 @@ table.svoc{margin-top:6px;width:100%}table.svoc td{padding:3px 8px;vertical-alig
 td.ogcell{cursor:pointer}
 td.ogcell:hover{outline:2px solid var(--acc);outline-offset:-2px}
 .ptable td.ogcell{outline:0}
+#modal .field.off{opacity:.42}
+#modal .field.off label{text-decoration:none}
 .card.oralsrc{padding:8px 12px;font-size:13.5px;background:#f3f8f5}
 .seat2.lnseat:hover{outline:2px solid var(--acc);outline-offset:-2px}
 .seat2.lnseat .seatnm,.seat2.lnseat .seatmkl,.seat2.lnseat .seatprev{pointer-events:none}
@@ -1458,8 +1460,13 @@ function dialog({ title, fields = [], ok = 'OK', danger = false, text = '', wide
       const items = plist(id, PDEFAULTS(id)), r = el.closest('.perow'), k = r ? +r.dataset.k : -1;
       const keep = fn(items, k, id); if (keep !== false) setPlist(id, items); save(); drawChips(i);
     };
-    box.onchange = e => { if (e.target.classList.contains('pein')) pedit(e.target, (items, k) => { const v = storeV(e.target.value.trim()); if (!v) return false; items[k].t = v; }); };   // Eigenschaft statt Listener: die Dialogbox wird wiederverwendet
+    /* Felder mit dis(werte) werden abhängig von anderen Feldern ausgegraut */
+    const applyDis = () => { const v = vals(); fields.forEach((f, i) => { if (!f.dis) return; const off = !!f.dis(v), el = $(`[data-i="${i}"]`, box), w = el && el.closest('.field'); if (!w) return;
+      w.classList.toggle('off', off); $$('input,select,textarea,button', w).forEach(x => x.disabled = off); }); };
+    box.oninput = applyDis;
+    box.onchange = e => { applyDis(); if (e.target.classList.contains('pein')) pedit(e.target, (items, k) => { const v = storeV(e.target.value.trim()); if (!v) return false; items[k].t = v; }); };   // Eigenschaft statt Listener: die Dialogbox wird wiederverwendet
     const vals = () => $$('[data-i]', box).map(el => el.type === 'checkbox' ? el.checked : el.value);
+    applyDis();
     const first = $('[data-i]', box); (first || $('[data-x=ok]', box)).focus();
     if (fields.some(f => f && 'nm' in f)) $$('textarea[data-i]', box).forEach(ta => { mtxPreview(ta); ta.addEventListener('input', () => mtxPreview(ta)); });   // Formel-Vorschau
     const close = v => { m.classList.remove('open'); document.removeEventListener('keydown', key, true); res(v); };
@@ -2348,17 +2355,18 @@ async function newTest(g) {
   { label: 'Bewertung (Notensystem)', type: 'select', value: g.defMode || 'MSS', options: MODE_OPTS }];
   fields.push({ label: 'Kategorie', type: 'select', value: catTree(g)[0].c.id, options: catOptList(g) });
   fields.push({ label: 'Gewicht innerhalb der Kategorie (z. B. 1, 2, 0,5)', value: '1', stepper: true });
-  fields.push({ label: 'Anzahl der Aufgaben', value: '5', stepper: true });
-  fields.push({ label: 'Höchstpunktzahl je Aufgabe (später einzeln änderbar)', value: '10', stepper: true });
-  if (others.length) fields.push({ label: 'Aufgaben bzw. Bereiche übernehmen von (ersetzt Anzahl und Punkte)', type: 'select', value: '', options: [{ value: '', label: '– neu anlegen –' }, ...others] });
-  const iArt = fields.length;
-  fields.push({ label: 'Art der Korrektur', type: 'select', value: 'P', options: [{ value: 'P', label: 'Aufgaben mit Punkten' }, { value: 'K', label: 'Kriterien (++ / + / o / − / −−) in Bereichen mit Gewicht' }, { value: 'KP', label: 'Kriterien und Aufgaben mit Punkten in Bereichen mit Gewicht' }, { value: 'N', label: 'Nur Note (ohne Punkte)' }] });
+  const iArt = fields.length, iSrc = iArt + 3;
+  fields.push({ label: 'Art der Korrektur', type: 'select', value: 'N', options: [{ value: 'N', label: 'Nur Note (ohne Punkte)' }, { value: 'P', label: 'Aufgaben mit Punkten' }, { value: 'K', label: 'Kriterien (++ / + / o / − / −−) in Bereichen mit Gewicht' }, { value: 'KP', label: 'Kriterien und Aufgaben mit Punkten in Bereichen mit Gewicht' }] });
+  const noTasks = v => v[iArt] === 'N' || v[iArt] === 'K' || !!v[iSrc];
+  fields.push({ label: 'Anzahl der Aufgaben', value: '5', stepper: true, dis: noTasks });
+  fields.push({ label: 'Höchstpunktzahl je Aufgabe (später einzeln änderbar)', value: '10', stepper: true, dis: noTasks });
+  if (others.length) fields.push({ label: 'Aufgaben bzw. Bereiche übernehmen von (ersetzt Anzahl und Punkte)', type: 'select', value: '', options: [{ value: '', label: '– neu anlegen –' }, ...others], dis: v => v[iArt] === 'N' });
   const r = await dialog({ title: `Neuer Leistungsnachweis – ${g.name}`, fields, ok: 'Anlegen' });
   if (!r || !r[0].trim()) return;
   const t = blankTest(r[0].trim()); t.date = r[1] || todayISO(); t.mode = r[2]; t.catId = r[3]; t.weight = numIn(r[4]) ?? 1;
-  const nT = Math.max(1, Math.min(60, Math.round(numIn(r[5]) ?? 5))), mxT = numIn(r[6]) ?? 10;
+  const nT = Math.max(1, Math.min(60, Math.round(numIn(r[iArt + 1]) ?? 5))), mxT = numIn(r[iArt + 2]) ?? 10;
   t.tasks = [...Array(nT).keys()].map(i => ({ id: uid(), name: String(i + 1), max: mxT, afb: [0, 0, 0] }));
-  const [src] = others.length && r[7] ? findTest(r[7]) : [null];
+  const [src] = others.length && r[iArt] !== 'N' && r[iSrc] ? findTest(r[iSrc]) : [null];
   if (r[iArt] === 'N') { t.kind = 'note'; t.tasks = []; t.og = {}; }
   else if (r[iArt] === 'K' || r[iArt] === 'KP' || isKrit(src)) {   // Bewertung nach Kriterien (wahlweise mit Punkte-Aufgaben)
     t.kind = 'krit'; t.tasks = []; t.kr = {}; t.ar = {};
@@ -3785,7 +3793,7 @@ function renderOverview(g, root = null) {
 }
 
 /* ---------- Leistungsnachweis ---------- */
-const TABS = [['bew', 'Bewertung'], ['druck', 'Ausdruck'], ['afb', 'Anforderungsbereiche'], ['spiegel', 'Notenspiegel'], ['tabelle', 'Notentabelle']];
+const TABS = [['bew', 'Bewertung'], ['krit', 'Bereiche & Kriterien'], ['druck', 'Ausdruck'], ['afb', 'Anforderungsbereiche'], ['spiegel', 'Notenspiegel'], ['tabelle', 'Notentabelle']];
 const NTABS = [['bew', 'Bewertung'], ['druck', 'Ausdruck'], ['spiegel', 'Notenspiegel']];
 const KTABS = [['kbew', 'Bewertung'], ['krit', 'Bereiche & Kriterien'], ['druck', 'Ausdruck'], ['kueb', 'Übersicht'], ['spiegel', 'Notenspiegel']];
 function renderTest(t, g) {
@@ -3846,7 +3854,7 @@ function renderTest(t, g) {
     toast(`${move ? 'Verschoben' : 'Kopiert'}: „${esc(c.title)}“ → ${esc(ty.name)} › ${esc(tg.name)}`);
     go({ year: ty.id, group: tg.id, test: c.id, view: 'test', open: { ...(sel.open || {}), [tg.id]: true } });
   };
-  ({ bew: tabBewertung, afb: tabAfb, spiegel: tabSpiegel, tabelle: tabTabelle, druck: tabDruck, kbew: tabKBew, krit: tabKrit, kueb: tabKUeb })[tab](t, g, $('#tabBody'));
+  ({ bew: tabBewertung, afb: tabAfb, spiegel: tabSpiegel, tabelle: tabTabelle, druck: tabDruck, kbew: tabKBew, krit: isKrit(t) ? tabKrit : tabToKrit, kueb: tabKUeb })[tab](t, g, $('#tabBody'));
   if (tab === 'kueb' || tab === 'afb') stickyHeads();
 }
 
@@ -5188,6 +5196,10 @@ function computeKrit(t, g) {
       r.complete = A.every(x => !x.empty);
       r.sum = Math.round(r.pct * 1000) / 10;
       r.mss = mssFromPct(r.pct, gt); r.note = NOTE_OF(r.mss); r.tend = TEND[r.mss]; r.text = TEXT[r.note]; r.dp = null;
+      /* nur ein bewerteter Bereich mit Punkte-Aufgaben: Note wie bei einer Punkte-Arbeit (Punktgrenzen auf halbe Punkte gerundet) */
+      const kOn = A.findIndex(x => x.pct != null), aOn = areas[kOn];
+      if (on.length === 1 && aOn && aOn.type === 'T' && aOn.scale !== 'N' && (Number(aOn.max) || 0) > 0 && typeof A[kOn].val === 'number' && !isNaN(A[kOn].val)) {
+        r.mss = mssFromPoints(A[kOn].val, gradeTable(t.threshold, Number(aOn.max))); r.note = NOTE_OF(r.mss); r.tend = TEND[r.mss]; r.text = TEXT[r.note]; }
     }
     return r;
   });
@@ -5794,6 +5806,27 @@ const KALIAS = [['vortrag', 'präsentation', 'referat', 'speaking', 'presentatio
 const kMatch = (a, b) => { a = normK(a); b = normK(b); if (!a || !b) return false; if (a === b || a.includes(b) || b.includes(a)) return true; return KALIAS.some(g => g.includes(a) && g.includes(b)); };
 const kOpen = new Set();   // aufgeklappte Vorschlagslisten
 
+/* ---------- Punkte-Arbeit → Bereiche & Kriterien: Aufgaben werden der Bereich „Aufgaben“, Punkte bleiben erhalten ---------- */
+function pointsToKrit(t) {
+  const A = { id: uid(), name: 'Aufgaben', type: 'T', weight: 1, scale: 'P', max: 0, crits: t.tasks.map(x => ({ id: x.id, text: x.name, max: x.max })) };
+  syncMax(A); t.kr = {}; t.ar = {};
+  Object.entries(t.scores || {}).forEach(([sid, sc]) => { const o = {}; t.tasks.forEach(x => { const v = (sc || {})[x.id]; if (v != null && String(v).trim() !== '') o[x.id] = v; }); if (Object.keys(o).length) t.kr[sid] = o; });
+  t.kind = 'krit'; t.areas = [A]; t.krFromPts = { at: todayISO(), tasks: t.tasks, scores: t.scores, afbTarget: t.afbTarget };   // Sicherheitskopie der alten Form
+  t.tasks = []; t.scores = {};
+}
+function tabToKrit(t, g, el) {
+  const mix = isMix(t), n = Object.keys(t.scores || {}).filter(sid => Object.keys(t.scores[sid] || {}).length).length;
+  el.innerHTML = `<div class="card" style="max-width:760px"><h3 style="margin-top:0">Bereiche &amp; Kriterien hinzufügen</h3>
+    <p>Dieser Leistungsnachweis besteht bisher nur aus <b>Aufgaben mit Punkten</b> (${t.tasks.length} Aufgaben, ${fmtP(t.tasks.reduce((a, x) => a + (Number(x.max) || 0), 0))} Punkte${n ? `, Punkte von ${n} Personen eingetragen` : ''}).</p>
+    <p>Sollen zusätzlich <b>Bereiche mit Kriterien</b> bewertet werden – z. B. „Darstellung“, „Sprache“ oder „Fachsprache“ mit ++ / + / o / − / −− –, werden die Aufgaben zum Bereich <b>„Aufgaben“</b> (Gewicht 1). <b>Alle eingetragenen Punkte, Kommentare und geänderten Noten bleiben erhalten</b>; die Note ändert sich erst, wenn Sie weitere Bereiche mit Gewicht anlegen.</p>
+    <p class="hint">Danach gibt es die Tabs „Bewertung“ (Aufgaben und Kriterien), „Bereiche &amp; Kriterien“, „Ausdruck“, „Übersicht“ und „Notenspiegel“. Die Anforderungsbereiche (AFB) und die Notentabelle entfallen bei Bereichen.</p>
+    ${mix ? '<p class="warn">Diese Arbeit enthält Aufgaben mit der Skala ++ / + / o / − / −−. Das Umwandeln ist hier nicht möglich – legen Sie bitte einen neuen Leistungsnachweis mit „Kriterien und Aufgaben mit Punkten“ an (Aufgaben lassen sich dort übernehmen).</p>'
+      : `<p><button class="primary" id="toKrit">In Bereiche umwandeln und Bereiche hinzufügen …</button></p>`}</div>`;
+  if ($('#toKrit')) $('#toKrit').onclick = async () => {
+    if (!await confirmDlg('In Bereiche umwandeln?', `„${esc(t.title)}“ erhält den Bereich „Aufgaben“ mit allen ${t.tasks.length} Aufgaben und Punkten; danach können Sie weitere Bereiche mit Kriterien anlegen. Die Angaben zu den Anforderungsbereichen entfallen. Mit „Rückgängig“ (oben) lässt sich das zurücknehmen.`, 'Umwandeln')) return;
+    pointsToKrit(t); save(); renderSide(); go({ tab: 'krit' }); toast('Umgewandelt – jetzt weitere Bereiche und Kriterien anlegen.');
+  };
+}
 /* ---------- Tab Bereiche & Kriterien ---------- */
 function tabKrit(t, g, el) {
   t.areas ||= [];
@@ -6141,7 +6174,8 @@ function renderHelp() {
       ${fig('export', 'Export zur Übergabe: Lerngruppe „MSS 12 GK“ mit allen Leistungsnachweisen, die zweite Lerngruppe ist nicht gewählt; darunter, was mitgeht.', 640)}
       ${fig('sidepick', 'Seitenleiste „einzeln“: oben ‹ AG Robotik › zum Blättern; die Schnellauswahl ist geöffnet und nach „phys“ gefiltert.', 300)}`],
     ['test', 'Leistungsnachweis einrichten', `
-      <p>Beim Anlegen werden Titel, Datum, Bewertungsart, Kategorie, Gewicht, die <b>Art der Korrektur</b> (Aufgaben mit Punkten, Kriterien oder Kriterien zusammen mit Punkte-Aufgaben – siehe „Bewertung nach Kriterien“ – oder <b>nur Note</b>), die <b>Anzahl der Aufgaben</b> und eine Höchstpunktzahl je Aufgabe festgelegt – oder die Aufgaben eines anderen Leistungsnachweises übernommen. Alles lässt sich später ändern.</p>
+      <p>Beim Anlegen werden der Reihe nach Titel, Datum, Bewertungsart, Kategorie und Gewicht festgelegt, danach die <b>Art der Korrektur</b>: zuerst <b>„Nur Note (ohne Punkte)“</b> (vorgewählt), dann Aufgaben mit Punkten, Kriterien oder Kriterien zusammen mit Punkte-Aufgaben – siehe „Bewertung nach Kriterien“. Die Felder <b>Anzahl der Aufgaben</b> und Höchstpunktzahl je Aufgabe sind <b>ausgegraut</b>, solange keine Art mit Aufgaben gewählt ist (bei „Nur Note“ und „Kriterien“), ebenso „übernehmen von“ bei „Nur Note“; wird ein anderer Leistungsnachweis zum Übernehmen gewählt, sind Anzahl und Höchstpunktzahl ebenfalls ausgegraut. Alles lässt sich später ändern.</p>
+      <p><b>Später Kriterien ergänzen:</b> Auch eine Arbeit mit Aufgaben und Punkten hat den Tab <b>„Bereiche &amp; Kriterien“</b>. Dort wandelt „In Bereiche umwandeln und Bereiche hinzufügen …“ sie in eine Arbeit mit Bereichen um: Die Aufgaben werden der Bereich „Aufgaben“, alle Punkte, Kommentare und geänderten Noten bleiben erhalten, die Noten bleiben gleich. Danach lassen sich weitere Bereiche mit Kriterien (z. B. „Darstellung“) mit Gewicht anlegen. Die Anforderungsbereiche und die Notentabelle entfallen dabei; „Rückgängig“ nimmt das Umwandeln zurück.</p>
       ${fig('newtest', 'Neuer Leistungsnachweis: u. a. Anzahl der Aufgaben und Höchstpunktzahl je Aufgabe.', 420)}
       <p><b>Nur Note (ohne Punkte):</b> Für Leistungen ohne Punktevergabe – z. B. ein Referat, eine mündliche Überprüfung oder ein Ergebnis, das nur als Note vorliegt. Die Bewertung ist eine einfache Liste: je Person die <b>Note</b> im Notensystem des Leistungsnachweises eintippen (z. B. „2+“, „11“ oder „+“), Enter springt weiter, <b>+</b>/<b>−</b> ändern um eine Stufe. Daneben stehen MSS-Punkte, Text und Tendenz, darüber Statistik und Notenspiegel. Wird das Notensystem geändert, werden die eingetragenen Noten umgerechnet. Gesamtkommentar, Nachschreiben, Ausdruck (Notenspiegel, Ø, Gesamtkommentar, Note), Notenspiegel und Jahresübersicht funktionieren wie bei jedem Leistungsnachweis.</p>
       ${fig('nbew', 'Art der Korrektur „Nur Note“: Note je Person eintragen, daneben MSS-Punkte, Text und Tendenz.', 640)}
@@ -6343,7 +6377,9 @@ function renderHelp() {
     ['versions', 'Versionen', `
       <p>Hier sind die Änderungen der einzelnen Versionen festgehalten, die neueste zuerst. Die eigenen Daten (Datei <span class="mono">Noten_Kürzel.json</span>) funktionieren mit jeder neueren Version weiter.</p>
       <h4>Version vom 24.12.2026</h4>
-      <ul><li><b>Noten in der Jahresübersicht ändern:</b> Note eines Leistungsnachweises anklicken bzw. antippen (orange = geändert, ↺ = zurück); bei „Nur Note“ auch neu eintragen.</li>
+      <ul><li><b>Neuer Leistungsnachweis:</b> Art der Korrektur direkt nach dem Gewicht, „Nur Note“ als erste Wahl; Anzahl der Aufgaben und Höchstpunkte sind ausgegraut, bis eine Art mit Aufgaben gewählt ist.</li>
+      <li>Tab <b>„Bereiche &amp; Kriterien“</b> auch bei Arbeiten mit Aufgaben und Punkten: in Bereiche umwandeln und Kriterien ergänzen – Punkte und Noten bleiben erhalten.</li>
+      <li><b>Noten in der Jahresübersicht ändern:</b> Note eines Leistungsnachweises anklicken bzw. antippen (orange = geändert, ↺ = zurück); bei „Nur Note“ auch neu eintragen.</li>
       <li><b>Mündliche Bewertung als Note:</b> Der Ø eines Zeitraums wird als Note (Leistungsnachweis „Nur Note“) in eine wählbare Kategorie übernommen – keine eigene Kategorie mehr; „aktualisieren“ holt neue Bewertungen nach.</li>
       <li><b>Live-Abgleich zwischen Tabs:</b> Ist die Korrekturhilfe in mehreren Tabs oder Fenstern desselben Browsers offen, erscheinen Änderungen sofort überall – nur lokal im Browser, ohne Internet. Sperren gilt für alle Tabs.</li></ul>
       <h4>Version vom 18.12.2026</h4>
@@ -6545,7 +6581,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '24.12.2026 · Noten in Übersicht';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '24.12.2026 · Neuer LN';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
