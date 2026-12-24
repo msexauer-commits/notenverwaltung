@@ -981,6 +981,7 @@ function load() {
 /* Letzte Änderung auf diesem Gerät und Zahl der Änderungen seit dem letzten Speichern (für Erinnerung und Warnung beim Öffnen) */
 var LAST_CHANGE = 0, N_CHG = 0;
 let saveTimer = null;
+var SYNC_JS = null;   // zuletzt geschriebener bzw. aus einem anderen Tab übernommener Datenstand
 /* ---------- Rückgängig / Wiederholen ----------
    Vor jeder Änderung wird der vorherige Stand gemerkt. Schnell aufeinanderfolgende Änderungen
    (z. B. Tippen in einem Feld) werden zu einem Schritt zusammengefasst. */
@@ -1184,7 +1185,7 @@ function save() {
     } catch (e) {
       toast('Zwischenspeichern im Browser fehlgeschlagen – bitte „Speichern“ wählen.', 'warn');
     }
-  }, 300);
+  }, 60);   // kurz: andere Tabs sollen Änderungen sofort sehen
 }
 function saveSel() { try { localStorage.setItem(SEL_KEY, JSON.stringify(sel)); } catch (e) { } }
 function setStatus() { updateFileBadge(); }
@@ -1573,7 +1574,7 @@ async function chooseDir(reason) {
 }
 async function writeHandle(h, blob) { const w = await h.createWritable(); await w.write(blob); await w.close(); }
 const dataBlob = () => new Blob([JSON.stringify(db, null, 1)], { type: 'application/json' });
-function persistLocal() { if (window.WIPING) return; try { localStorage.setItem(STORE_KEY, JSON.stringify(db)); localStorage.setItem(STORE_KEY + ':state', JSON.stringify({ dirty, fileName, changed: LAST_CHANGE, nChg: N_CHG })); } catch (e) { } }
+function persistLocal() { if (window.WIPING) return; try { const js = JSON.stringify(db); if (js !== SYNC_JS) { localStorage.setItem(STORE_KEY, js); SYNC_JS = js; } localStorage.setItem(STORE_KEY + ':state', JSON.stringify({ dirty, fileName, changed: LAST_CHANGE, nChg: N_CHG })); } catch (e) { } }
 async function saveFile(asNew) {
   try {
     let bak = '';
@@ -6067,6 +6068,12 @@ function renderHelp() {
       <ul><li>Die Korrekturhilfe arbeitet <b>vollständig lokal</b>: Es werden <b>keine Daten ins Internet übertragen</b>, es gibt keinen Server und kein Benutzerkonto. Das Tool funktioniert auch ganz ohne Internetverbindung.</li>
       <li>Gespeichert wird an genau zwei Stellen: in der Datei <span class="mono">Noten_Kürzel.json</span> (samt Tagessicherungen) im Ordner der Korrekturhilfe und im <b>Zwischenspeicher des Browsers</b> auf diesem Rechner, der alle Eingaben zwischen zwei Speichervorgängen festhält.</li>
       <li>Da es sich um personenbezogene Daten handelt: Ordner und Rechner wie andere Notenunterlagen schützen (dienstliches bzw. von der Schule zugelassenes Gerät, Passwortschutz, verschlüsselter Datenträger) und die Vorgaben deiner Schule beachten. Für einen anderen Rechner einfach den ganzen Ordner mitnehmen.</li></ul>
+      <h4>Mehrere Tabs oder Fenster</h4>
+      <ul><li>Die Korrekturhilfe darf im selben Browser in <b>mehreren Tabs oder Fenstern</b> gleichzeitig offen sein – z. B. links die Bewertung, rechts der Sitzplan. Eine Änderung in einem Tab erscheint <b>sofort in allen anderen</b> (kurzer Hinweis „Änderungen aus einem anderen Tab übernommen“).</li>
+      <li>Der Abgleich läuft <b>nur innerhalb des Browsers auf diesem Rechner</b> über dessen Zwischenspeicher – es wird dabei nichts ins Internet übertragen. Andere Browser (z. B. Chrome und Safari), private Fenster und andere Geräte (PC und iPad) gleichen sich <b>nicht</b> ab; dafür ist die Sicherungsdatei da.</li>
+      <li>Tippen Sie gerade in einem Feld, wird die Anzeige erst nach dem Verlassen des Feldes aktualisiert; Ihre Eingabe geht nicht verloren. Ändern zwei Tabs <b>gleichzeitig dasselbe Feld</b>, gilt die zuletzt bestätigte Eingabe.</li>
+      <li>„Rückgängig“ gilt nur für Änderungen im eigenen Tab: Kommt eine Änderung aus einem anderen Tab, beginnt die Rückgängig-Liste neu.</li>
+      <li><b>🔒 Sperren</b> über die Schaltfläche sperrt alle Tabs; entsperrt wird jeder Tab für sich.</li></ul>
       <h4>Empfohlener Browser</h4>
       <p><b>Google Chrome oder Microsoft Edge</b> in aktueller Version. Nur diese beiden können direkt in den Ordner speichern, Tagessicherungen anlegen und die Ordnerfreigabe dauerhaft merken. Firefox und Safari funktionieren für Eingabe und Ausdruck ebenfalls, laden beim Speichern aber jedes Mal eine Datei in den Download-Ordner.</p>
       <h4>Tipp: Zwischenspeicher des Browsers löschen</h4>
@@ -6291,6 +6298,8 @@ function renderHelp() {
       <p class="hint">Am Mac statt <kbd>Strg</kbd> die Befehlstaste <kbd>⌘</kbd> verwenden, z. B. <kbd>⌘</kbd>+<kbd>K</kbd> und <kbd>⌘</kbd>+<kbd>Enter</kbd>. Auf dem iPad mit externer Tastatur ebenfalls <kbd>⌘</kbd> statt <kbd>Strg</kbd>, und zum nächsten Feld <kbd>Alt</kbd>+<kbd>Tab</kbd> statt <kbd>Tab</kbd>.</p>`],
     ['versions', 'Versionen', `
       <p>Hier sind die Änderungen der einzelnen Versionen festgehalten, die neueste zuerst. Die eigenen Daten (Datei <span class="mono">Noten_Kürzel.json</span>) funktionieren mit jeder neueren Version weiter.</p>
+      <h4>Version vom 24.12.2026</h4>
+      <ul><li><b>Live-Abgleich zwischen Tabs:</b> Ist die Korrekturhilfe in mehreren Tabs oder Fenstern desselben Browsers offen, erscheinen Änderungen sofort überall – nur lokal im Browser, ohne Internet. Sperren gilt für alle Tabs.</li></ul>
       <h4>Version vom 18.12.2026</h4>
       <ul><li><b>Excel-Export</b> der Jahresübersicht und der Kategorie-Übersichten (.xlsx, nur eingeblendete Spalten, Zahlen zum Weiterrechnen).</li>
       <li>Ausdruck schwarz-weiß: Noten ohne Rahmen.</li>
@@ -6490,7 +6499,7 @@ window.addEventListener('beforeunload', onLeave);
 var SEAT_PICK = null, CTL_SEAT = null;
 var SEAT_RATE = null;
 var TOUCH_UI = (() => { try { return matchMedia('(hover:none) and (pointer:coarse)').matches; } catch (e) { return false; } })();
-var APP_VER = '18.12.2026 · Excel-Export';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
+var APP_VER = '24.12.2026 · Tabs synchron';            // Sitzplan: angetippter Name, der auf einen Platz gesetzt werden soll
 var PT_TYPE = 'mouse', PT_TIME = 0, PERSIST = null;
 const MULTI_KEY = 'korrekturhilfe.multi', SEEN_KEY = 'korrekturhilfe.seen', SNOOZE_KEY = 'korrekturhilfe.snooze';
 document.addEventListener('pointerdown', e => { PT_TYPE = e.pointerType || 'mouse'; PT_TIME = Date.now(); }, true);
@@ -6796,6 +6805,71 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && SEAT_PICK)
 
 /* Beim Verlassen sofort in den Speicher der Web-App schreiben – Safari meldet das Schließen nicht zuverlässig */
 function flushLocal() { clearTimeout(saveTimer); persistLocal(); saveSel(); try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch (e) { } }
+/* ============================================================
+   Live-Abgleich zwischen Tabs/Fenstern desselben Browsers
+   Nur innerhalb des Browsers auf diesem Gerät: Das „storage“-Ereignis meldet anderen Tabs,
+   dass der lokale Zwischenspeicher geändert wurde – es wird nichts über das Netz gesendet.
+   Die Daten werden in die vorhandenen Objekte übernommen (gleiche Lerngruppen, Leistungsnachweise …
+   bleiben dieselben Objekte), damit offene Eingaben in diesem Tab nicht ins Leere schreiben.
+   ============================================================ */
+function syncInto(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const byId = new Map(a.filter(x => x && typeof x === 'object' && x.id != null).map(x => [x.id, x]));
+    const out = b.map((y, i) => y && typeof y === 'object' && !Array.isArray(y) ? (y.id != null ? (byId.has(y.id) ? syncInto(byId.get(y.id), y) : y)
+      : a[i] && typeof a[i] === 'object' && !Array.isArray(a[i]) && a[i].id == null ? syncInto(a[i], y) : y) : y);
+    a.length = 0; out.forEach(x => a.push(x)); return a;
+  }
+  if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    const old = { ...a }; Object.keys(a).forEach(k => delete a[k]);
+    Object.keys(b).forEach(k => { a[k] = syncInto(old[k], b[k]); }); return a;   // Reihenfolge wie im anderen Tab
+  }
+  return b;
+}
+let SYNC_PEND = false, SYNC_TOAST = 0;
+function syncBusy() {
+  const ae = document.activeElement;
+  if ($('#modal') && $('#modal').offsetParent !== null && $('#modal').getClientRects().length) return true;
+  if ($$('#slider,#gradePick,#ogpal,#verPop').some(x => x.offsetParent !== null && getComputedStyle(x).display !== 'none' && x.getClientRects().length)) return true;
+  if (document.querySelector('.dragging')) return true;
+  if (ae && ae !== document.body && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) {
+    if (ae.tagName === 'SELECT' || ae.type === 'checkbox' || ae.type === 'radio') return false;
+    return ae.value !== ae.defaultValue;   // es wird gerade getippt → warten
+  }
+  return !!(ae && ae.isContentEditable);
+}
+function focusSel(el) {
+  if (!el || el === document.body || !el.tagName) return null;
+  if (el.id) return '#' + CSS.escape(el.id);
+  const d = Object.entries(el.dataset || {}); if (!d.length) return null;
+  return el.tagName.toLowerCase() + d.map(([k, v]) => `[data-${k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}="${CSS.escape(v)}"]`).join('');
+}
+function syncRender() {
+  if (syncBusy()) { if (!SYNC_PEND) { SYNC_PEND = true; setTimeout(() => { SYNC_PEND = false; syncRender(); }, 400); } return; }
+  const ae = document.activeElement, q = focusSel(ae); let selS = null; try { selS = ae && ae.selectionStart; } catch (e) { }
+  const SCR = 'main, aside, #main .gridwrap, #main .seatscroll, #main .ovcard', scr = $$(SCR).map(el => [el.scrollLeft, el.scrollTop]);
+  try { renderSide(); render(); } catch (e) { console.error(e); }
+  $$(SCR).forEach((n, i) => { const o = scr[i]; if (o) { n.scrollLeft = o[0]; n.scrollTop = o[1]; } });
+  if (q) { const el = $(q); if (el) { el.focus({ preventScroll: true }); try { if (selS != null) el.setSelectionRange(selS, selS); } catch (e) { } } }
+  if (Date.now() - SYNC_TOAST > 15000) { SYNC_TOAST = Date.now(); toast('Änderungen aus einem anderen Tab übernommen.'); }
+}
+window.addEventListener('storage', e => {
+  if (e.storageArea !== localStorage) return;
+  if (e.key === STORE_KEY) {
+    if (e.newValue == null) { location.reload(); return; }          // Daten wurden im anderen Tab gelöscht
+    if (e.newValue === SYNC_JS) return;
+    let nd; try { nd = JSON.parse(e.newValue); } catch (x) { return; }
+    if (!nd || !Array.isArray(nd.years)) return;
+    clearTimeout(saveTimer); saveTimer = null;
+    SYNC_JS = e.newValue; db = syncInto(db, nd);
+    UNDO.length = 0; REDO.length = 0; undoBase = e.newValue; clearTimeout(undoGroup); undoGroup = null; updateUndoBtns?.();
+    syncRender();
+  } else if (e.key === STORE_KEY + ':state' && e.newValue) {
+    try { const st = JSON.parse(e.newValue); dirty = !!st.dirty; fileName = st.fileName || fileName; LAST_CHANGE = st.changed || LAST_CHANGE; N_CHG = st.nChg || 0; updateFileBadge(); if (!dirty) hideRemind(); } catch (x) { }
+  }
+});
+/* Sperren gilt für alle Tabs; entsperrt wird jeder Tab für sich */
+const TAB_BC = 'BroadcastChannel' in window ? new BroadcastChannel('korrekturhilfe') : null;
+if (TAB_BC) TAB_BC.onmessage = e => { if (e.data && e.data.t === 'lock') lockNow(); };
 let HIDDEN_AT = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { HIDDEN_AT = Date.now(); flushLocal(); }
@@ -6958,8 +7032,9 @@ async function bioCheck(id) {
   const ad = new Uint8Array(a.response.authenticatorData);
   return !!(ad[32] & 0x04);   // Benutzer bestätigt (Face ID, Touch ID oder Gerätecode)
 }
-function lockNow() {
+function lockNow(remote) {
   const c = lockCfg(); if (!c) return;
+  if (remote === 'all') try { TAB_BC && TAB_BC.postMessage({ t: 'lock' }); } catch (e) { }   // Sperren per Schaltfläche: alle Tabs
   UNLOCKED = false; document.documentElement.classList.add('locked');
   if ($('#lockScr')) return;
   const L = document.createElement('div'); L.id = 'lockScr';
@@ -7010,7 +7085,7 @@ async function lockMenu() {
   }
   const ch = await askChoice('App-Sperre', `Die Korrekturhilfe ist gesperrt beim Öffnen und nach einer Pause von <b>${c.after ? c.after + ' Minute(n)' : '0 Minuten (sofort)'}</b>. Entsperren mit ${c.cred ? '<b>' + BIO + '</b> oder ' : ''}<b>Passwort</b>.<br><br><span class="hint">Die Sperre verbirgt die Daten in der App. Den eigentlichen Schutz bietet der Gerätecode des iPads – er sollte immer eingeschaltet sein.</span>`,
     [['close', 'Schließen'], ['now', 'Jetzt sperren'], ['pw', 'Passwort ändern …'], ...(bio ? [['bio', c.cred ? '' + BIO + ' entfernen' : '' + BIO + ' hinzufügen']] : []), ['after', 'Pause ändern …'], ['off', 'Sperre ausschalten', 'danger']]);
-  if (ch === 'now') return lockNow();
+  if (ch === 'now') return lockNow('all');
   if (ch === 'off') { if (await confirmDlg('Sperre ausschalten', 'App-Sperre wirklich ausschalten? Die Korrekturhilfe öffnet sich dann ohne ' + BIO + ' oder Passwort.', 'Ausschalten')) { lockSave(null); toast('App-Sperre ausgeschaltet.'); } return; }
   if (ch === 'bio') { if (c.cred) { c.cred = null; lockSave(c); toast('' + BIO + ' entfernt – Entsperren mit Passwort.'); } else { try { c.cred = await bioCreate(); lockSave(c); toast('' + BIO + ' hinzugefügt.'); } catch (e) { toast('' + BIO + ' konnte nicht eingerichtet werden.', 'warn'); } } return; }
   if (ch === 'after') { const r = await dialog({ title: 'Sperren nach einer Pause von', fields: [{ label: 'Pause', type: 'select', value: String(c.after ?? 5), options: [{ value: '0', label: 'sofort' }, { value: '1', label: '1 Minute' }, { value: '5', label: '5 Minuten' }, { value: '15', label: '15 Minuten' }, { value: '60', label: '1 Stunde' }] }], ok: 'Übernehmen' }); if (r) { c.after = +r[0]; lockSave(c); } return; }
@@ -7054,7 +7129,7 @@ if (lockCfg()) lockNow(); else UNLOCKED = true;
     document.body.appendChild(n);
     $('#pnClose').onclick = () => { try { sessionStorage.setItem('korrekturhilfe.phoneok', '1'); } catch (e) { } n.remove(); };
   } }
-$('#btnLock').onclick = () => lockCfg() ? lockNow() : lockMenu();
+$('#btnLock').onclick = () => lockCfg() ? lockNow('all') : lockMenu();
 { const upd = () => { const b = $('#btnLock'); if (b) b.title = lockCfg() ? 'App jetzt sperren' : 'App-Sperre einrichten (' + BIO + ' oder Passwort)'; }; upd(); setInterval(upd, 5000); }
 /* Start: dauerhaften Speicher erbitten (iPadOS räumt dann bei wenig Platz keine Daten der Web-App auf), Texte anpassen, Hinweise prüfen */
 (async () => { try { if (navigator.storage && navigator.storage.persist) PERSIST = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch (e) { } })();
